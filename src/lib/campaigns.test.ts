@@ -22,6 +22,9 @@ import {
   checkedResult,
   evidenceIsPath,
   isoDay,
+  labNightClose,
+  labNightPause,
+  labNightPrompt,
   liveTaskWorkers,
   nextTaskId,
   nightDiaryFiles,
@@ -753,6 +756,20 @@ describe('night diary', () => {
     })
   })
 
+  it('reads the lab’s nao-confirmado as falhou and keeps the reap mark', () => {
+    const lab = {
+      data: '2026-10-03',
+      entradas: [
+        { tarefa: 'MOTOR-01', resultado: 'nao-confirmado', hora: '03:41' },
+        { tarefa: 'MOTOR-02', resultado: 'parou', rodada: 1, reap: true },
+      ],
+    }
+    expect(parseNightDiary(JSON.stringify(lab))?.entries).toMatchObject([
+      { task: 'MOTOR-01', result: 'falhou' },
+      { task: 'MOTOR-02', result: 'parou', round: 1, reap: true },
+    ])
+  })
+
   it('ignores malformed entries and refuses a malformed file', () => {
     const mixed = {
       ...diary,
@@ -1381,5 +1398,72 @@ describe('discarded tasks in the other consumers', () => {
     const tasks = byId(campaigns, 'A').tasks
     expect(campaignTaskView(tasks, 'active').map((item) => item.id)).toEqual(['A-02'])
     expect(campaignTaskView(tasks, 'completed').map((item) => item.id)).toEqual(['A-01'])
+  })
+})
+
+// The Alethe's coordinator of the lab night (agent-workflow-lab#1087): the /noite texts plus its limits.
+describe('lab night texts', () => {
+  const limits = { maxTasks: 5, maxMinutesPerTask: 90 }
+
+  it('starts from the free tasks, or from the selecionar proposals, with the limits', () => {
+    const free = labNightPrompt(['NOITE-81', 'NOITE-82'], [], limits)
+    expect(free).toContain(
+      'começar a noite: executar as tarefas livres de campanhas.py listar --noite seguindo references/noite.md: NOITE-81, NOITE-82',
+    )
+    expect(free).toContain('no máximo 5 tarefas nesta noite, rodada de no máximo 2')
+    expect(free).toContain('cada tarefa até 90 min')
+    expect(free).toContain('2 resultados seguidos `falhou`, `parou` ou `nao-confirmado` encerram')
+    const proposed = labNightPrompt([], ['NOITE-90'], { maxTasks: 1, maxMinutesPerTask: 30 })
+    expect(proposed).toContain('começar a noite sem tarefa livre, seguindo references/noite.md')
+    expect(proposed).toContain('Candidatas do selecionar --dry-run: NOITE-90')
+    expect(proposed).toContain('no máximo 1 tarefas nesta noite, rodada de no máximo 1')
+  })
+
+  it('quotes an id that is not in the registry shape', () => {
+    expect(labNightPrompt(['ok; rm -rf'], [], limits)).toContain('«ok; rm -rf»')
+  })
+
+  it('orders the close at an hour, naming the takes past their minutes', () => {
+    const close = labNightClose('05:45')
+    expect(close).toContain('a noite vence às 05:45: não rodar `campanhas.py tomar`')
+    expect(close).toContain('Esta ordem vale só até 05:45: chegando depois, ignorar.')
+    // The lab refuses `noite` without `--tentativa` on a take that has one (NOITE-29).
+    expect(close).toContain(
+      'as outras: `campanhas.py noite <ID> --tentativa <UUID> --resultado parou` com `retomada:` (o UUID é a linha `tentativa:` que o `tomar` imprimiu para essa tarefa; sem ele o `noite` recusa e a tomada fica, NOITE-29); depois',
+    )
+    expect(labNightClose('05:45', ['NOITE-81'])).toContain(
+      '`campanhas.py noite <ID> --tentativa <UUID> --resultado parou` já para: NOITE-81',
+    )
+  })
+
+  it('orders a pause with its reason', () => {
+    const pause = labNightPause('cota', '06:00')
+    expect(pause).toContain('não rodar `campanhas.py tomar` de novo nesta noite (cota)')
+    expect(pause).toContain(
+      'terminar só a tarefa em curso, registrar o resultado com `campanhas.py noite <ID> --tentativa <UUID>` (o UUID é a linha `tentativa:`',
+    )
+    expect(pause).toContain('parar até a ordem de fechamento')
+  })
+})
+
+describe('night diary rounds', () => {
+  it('keeps the round campanhas.py tomar wrote, and only a whole one', () => {
+    const entradas = [1, 0, 1.5, 'x', undefined].map((rodada, index) => ({
+      tarefa: `T-0${index}`,
+      resultado: 'ok',
+      resumo: '',
+      evidencia: '',
+      hora: '01:00',
+      rodada,
+    }))
+    const diary = parseNightDiary(JSON.stringify({ data: '2026-10-03', entradas }))
+    expect(diary?.entries.map((entry) => entry.round)).toEqual([
+      1,
+      undefined,
+      undefined,
+      undefined,
+      undefined,
+    ])
+    expect(diary?.entries[1]).not.toHaveProperty('round')
   })
 })

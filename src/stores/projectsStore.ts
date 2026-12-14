@@ -212,6 +212,7 @@ export type ProjectsState = ProjectsFile & {
         campaignId?: string
         ptyId?: string
         shell?: string
+        env?: Record<string, string>
       }
       worktreeAgentId?: string
       gsdSyncViewer?: boolean

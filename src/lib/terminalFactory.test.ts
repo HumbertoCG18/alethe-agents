@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest'
 
-import { makeFilePane, sidebarTerminalDisplayName } from './terminalFactory'
+import { makeDefaultTerminal, makeFilePane, sidebarTerminalDisplayName } from './terminalFactory'
 import type { Terminal } from './types'
 
 // A sidebar row prefers a live auto-derived title (Claude's session title, or the active
@@ -56,4 +56,19 @@ it('a file pane keeps the checkout it was opened with', () => {
   })
   // A file the user picks is unscoped on purpose: null, unlike a pane saved before the field.
   expect(makeFilePane({ filePath: 'C:/picked.txt', scope: null })).toHaveProperty('fileScope', null)
+})
+
+// The night coordinator's tab carries its environment to the spawn (agent-workflow-lab#1087).
+it('a first tab keeps the environment it was given, and has none otherwise', () => {
+  const env = { CAMPANHAS_COORDENADOR: 'alethe:2026-10-03' }
+  const firstTab = { type: 'claude' as const, cwd: 'C:/lab' }
+  const terminal = makeDefaultTerminal({
+    name: 'noite',
+    cwd: 'C:/lab',
+    firstTab: { ...firstTab, env },
+  })
+  expect(terminal.tabs[0].env).toEqual(env)
+  expect(makeDefaultTerminal({ name: 'x', cwd: 'C:/lab', firstTab }).tabs[0]).not.toHaveProperty(
+    'env',
+  )
 })

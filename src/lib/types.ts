@@ -243,6 +243,8 @@ export type SubTab = {
    * Preferences; agent tabs ignore it. The backend checks it again before every spawn.
    */
   shell?: string
+  /** Extra environment for the spawn, as the night coordinator's tab gets its identity. */
+  env?: Record<string, string>
 }
 
 export type AgentHandoffBootstrap = {

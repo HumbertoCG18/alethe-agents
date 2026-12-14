@@ -697,6 +697,7 @@ export const TerminalPane = memo(function TerminalPane({
                   cwd={activeTab.cwd || null}
                   extraArgs={runtimeExtraArgs}
                   initialInput={activeTab.initialInput}
+                  env={activeTab.env}
                   runtimeProfile={activeTab.runtimeProfile}
                   useRouter9={activeTab.useRouter9}
                   sessionId={activeTab.sessionId}

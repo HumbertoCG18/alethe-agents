@@ -79,9 +79,60 @@ export type NightRun = {
       attempted: string[]
     }
   >
+  /**
+   * The lab night the Alethe coordinates (agent-workflow-lab#1087), one per machine, apart from
+   * `current`: each phase is saved before its call to the lab script, so a restart resumes it.
+   */
+  lab?: LabNight | null
 }
 
+export const LAB_PHASES = ['ligando', 'tomando', 'abrindo', 'aba', 'fim'] as const
+
+export type LabNight = {
+  projectId: string
+  /** `nightDate` of the night it started. */
+  night: string
+  /** The coordinator identity, `alethe:<night>`. */
+  quem: string
+  fase: (typeof LAB_PHASES)[number]
+  /** It ran `noite-flag ligar`, so only it turns the flag off. */
+  ligou: boolean
+  /** Failed launches tonight; the third one cleans up. */
+  tentativas: number
+  terminalId: string | null
+  tabId: string | null
+  abertaEm?: number
+  iniciadaEm?: number
+  /** When the closing order was typed into the tab. */
+  ordemEm?: number
+  /** When the order to take no other task was typed into the tab. */
+  pausaEm?: number
+  /** When it began, before `noite-flag ligar`: past the flag's 12 h the record is left alone. */
+  ligadaEm?: number
+  /** When a restart found it in progress: a restored tab gets its time to come back from here. */
+  retomadaEm?: number
+  /** A cleanup whose `desligar` did not go through, retried at each check with this reason. */
+  limpeza?: StopReason
+}
+
+const STOP_REASONS: readonly StopReason[] = ['window', 'none', 'max', 'failures', 'quota', 'diary']
+
 const EMPTY_NIGHT_RUN: NightRun = { current: null, nights: {} }
+
+function readLabNight(lab: unknown): LabNight | null {
+  const valid =
+    isRecord(lab) &&
+    ['projectId', 'night', 'quem'].every((key) => typeof lab[key] === 'string') &&
+    (LAB_PHASES as readonly unknown[]).includes(lab.fase) &&
+    typeof lab.ligou === 'boolean' &&
+    typeof lab.tentativas === 'number' &&
+    ['terminalId', 'tabId'].every((key) => lab[key] === null || typeof lab[key] === 'string') &&
+    ['abertaEm', 'iniciadaEm', 'ordemEm', 'pausaEm', 'ligadaEm', 'retomadaEm'].every(
+      (key) => lab[key] === undefined || typeof lab[key] === 'number',
+    ) &&
+    (lab.limpeza === undefined || STOP_REASONS.includes(lab.limpeza as StopReason))
+  return valid ? (lab as LabNight) : null
+}
 
 type TodosState = {
   todos: TodoItem[]
@@ -307,7 +358,12 @@ function readNightRun(value: unknown): NightRun {
         return [projectId, { ...record, attempted }]
       }),
   )
-  return { current: valid ? (current as NightRun['current']) : null, nights }
+  const lab = readLabNight(value.lab)
+  return {
+    current: valid ? (current as NightRun['current']) : null,
+    nights,
+    ...(lab ? { lab } : {}),
+  }
 }
 
 /** Each project's stored order, without what is not a list of ids: none before it was saved. */

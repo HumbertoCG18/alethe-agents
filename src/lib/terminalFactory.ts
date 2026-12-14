@@ -64,6 +64,7 @@ export function makeDefaultTerminal(args: {
     campaignId?: string
     ptyId?: string
     shell?: string
+    env?: Record<string, string>
   }
   worktreeAgentId?: string
   gsdSyncViewer?: boolean
@@ -99,6 +100,7 @@ export function makeDefaultTerminal(args: {
         useRouter9: args.firstTab.useRouter9,
         campaignId: args.firstTab.campaignId,
         shell: args.firstTab.shell,
+        ...(args.firstTab.env ? { env: args.firstTab.env } : {}),
       },
     ],
   }

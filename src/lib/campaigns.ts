@@ -776,6 +776,10 @@ export type NightEntry = {
   summary: string
   evidence: string
   time: string
+  /** The round `campanhas.py tomar` gave the task; absent for a line without a take. */
+  round?: number
+  /** A stub `campanhas.py reap` wrote for a session that dropped: no outcome of the task. */
+  reap?: true
 }
 /** A night diary, `.workflow/local/noites/<YYYY-MM-DD>.json`, written by `campanhas.py noite`. */
 export type NightDiary = { date: string; entries: NightEntry[] }
@@ -799,13 +803,19 @@ export function parseNightDiary(source: string): NightDiary | null {
   const entries: NightEntry[] = []
   for (const raw of data.entradas as unknown[]) {
     if (!isRecord(raw) || !isId(raw.tarefa)) continue
-    if (!NIGHT_RESULTS.includes(raw.resultado as NightResult)) continue
+    // shortcut: the lab's `nao-confirmado` (an `ok` without its proofs) counts as a failure there, so it reads as `falhou`; give it its own label if the card must tell them apart.
+    const result = raw.resultado === 'nao-confirmado' ? 'falhou' : raw.resultado
+    if (!NIGHT_RESULTS.includes(result as NightResult)) continue
     entries.push({
       task: raw.tarefa,
-      result: raw.resultado as NightResult,
+      result: result as NightResult,
       summary: text(raw.resumo),
       evidence: text(raw.evidencia),
       time: text(raw.hora),
+      ...(Number.isInteger(raw.rodada) && (raw.rodada as number) >= 1
+        ? { round: raw.rodada as number }
+        : {}),
+      ...(raw.reap === true ? { reap: true as const } : {}),
     })
   }
   return { date: data.data, entries }
@@ -977,4 +987,44 @@ export function nightPrompt(
       `Não escolha outra tarefa. Ao terminar, registre o resultado com campanhas.py noite ` +
       `${id} e pare.`,
   )
+}
+
+/** The Alethe's night settings a lab night coordinator is told to keep. */
+export type LabNightLimits = { maxTasks: number; maxMinutesPerTask: number }
+
+// shortcut: copies of the /noite texts (agent-workflow-lab plugins/campanha-cmd/hooks/register.tsx); keep them equal when /noite changes.
+/**
+ * The prompt of the lab night's coordinator tab (agent-workflow-lab#1087): `/noite` from the free
+ * tasks, or from the `selecionar --dry-run` proposals when there is none, plus the Alethe's limits.
+ */
+export function labNightPrompt(ids: string[], cand: string[], limits: LabNightLimits): string {
+  const start = ids.length
+    ? `começar a noite: executar as tarefas livres de campanhas.py listar --noite seguindo references/noite.md: ${ids.map(idText).join(', ')}`
+    : `começar a noite sem tarefa livre, seguindo references/noite.md: rodar campanhas.py selecionar; em cada tarefa aberta, plano, astra_review.py plano-run e gates.py gate1-revisao (seção "Gate 1 pelo revisor"); depois campanhas.py tomar. Se o selecionar não abrir nenhuma ou nenhum Gate 1 sair, dizer no chat e parar. Candidatas do selecionar --dry-run: ${cand.map(idText).join(', ')}`
+  const { maxTasks, maxMinutesPerTask } = limits
+  return flat(
+    `${start}. Limites do agendador do Alethe: no máximo ${maxTasks} tarefas nesta noite, ` +
+      `rodada de no máximo ${Math.min(2, maxTasks)}; cada tarefa até ${maxMinutesPerTask} min; ` +
+      '2 resultados seguidos `falhou`, `parou` ou `nao-confirmado` encerram.',
+  )
+}
+
+// The lab refuses `noite` without `--tentativa` on a take that has one (NOITE-29): the take stays.
+const TENTATIVA =
+  '(o UUID é a linha `tentativa:` que o `tomar` imprimiu para essa tarefa; sem ele o `noite` recusa e a tomada fica, NOITE-29)'
+
+/** The closing order for `hora` (the `/noite` one), naming the takes already past their minutes. */
+export function labNightClose(hora: string, overdue: string[] = []): string {
+  const late = overdue.length
+    ? ` Tomadas além dos minutos por tarefa, \`campanhas.py noite <ID> --tentativa <UUID> --resultado parou\` já para: ${overdue.map(idText).join(', ')}.`
+    : ''
+  return (
+    `a noite vence às ${hora}: não rodar \`campanhas.py tomar\`; terminar só a tarefa que já tem Gate 2 \`noite-auto\` e merge em \`dev-noite\` antes dessa hora; as outras: \`campanhas.py noite <ID> --tentativa <UUID> --resultado parou\` com \`retomada:\` ${TENTATIVA}; depois dizer no chat que a noite acabou e parar. Esta ordem vale só até ${hora}: chegando depois, ignorar.` +
+    late
+  )
+}
+
+/** The order to take no other task tonight (`cota`, or no time for one), valid until `hora`. */
+export function labNightPause(motivo: string, hora: string): string {
+  return `não rodar \`campanhas.py tomar\` de novo nesta noite (${motivo}); terminar só a tarefa em curso, registrar o resultado com \`campanhas.py noite <ID> --tentativa <UUID>\` ${TENTATIVA} e parar até a ordem de fechamento. Esta ordem vale só até ${hora}: chegando depois, ignorar.`
 }

@@ -102,6 +102,73 @@ describe('hydrateTodos', () => {
     expect(useTodosStore.getState().nightRun).toEqual({ current, nights })
   })
 
+  // The lab night the Alethe coordinates (agent-workflow-lab#1087) is resumed from what was saved.
+  it('keeps the lab night across a restart, and drops an invalid one', async () => {
+    const { storage, snapshot } = fakeStorage()
+    await hydrateTodos(storage, { todos: [], storagePath: '' })
+    const lab = {
+      projectId: 'p1',
+      night: '2026-10-03',
+      quem: 'alethe:2026-10-03',
+      fase: 'aba' as const,
+      ligou: true,
+      tentativas: 1,
+      terminalId: 't1',
+      tabId: 'tab1',
+      abertaEm: 1,
+      iniciadaEm: 2,
+      ordemEm: 3,
+    }
+    void useTodosStore.getState().setNightRun({ current: null, nights: {}, lab })
+    await Promise.resolve()
+
+    resetTodosStoreForTests()
+    await hydrateTodos(fakeStorage(snapshot()).storage, { todos: [], storagePath: '' })
+    expect(useTodosStore.getState().nightRun).toEqual({ current: null, nights: {}, lab })
+
+    for (const broken of [
+      { ...lab, fase: 'dormindo' },
+      { ...lab, ligou: 'sim' },
+      { ...lab, tentativas: '1' },
+      { ...lab, terminalId: 7 },
+      { ...lab, quem: undefined },
+      { ...lab, pausaEm: 'x' },
+    ]) {
+      resetTodosStoreForTests()
+      const stored = { ...snapshot(), nightRun: { current: null, nights: {}, lab: broken } }
+      await hydrateTodos(fakeStorage(stored).storage, { todos: [], storagePath: '' })
+      expect(useTodosStore.getState().nightRun).toEqual({ current: null, nights: {} })
+    }
+  })
+
+  it('keeps a pending cleanup and the lab night stamps, and drops invalid ones', async () => {
+    const lab = {
+      projectId: 'p1',
+      night: '2026-10-03',
+      quem: 'alethe:2026-10-03',
+      fase: 'aba' as const,
+      ligou: true,
+      tentativas: 0,
+      terminalId: null,
+      tabId: null,
+      ligadaEm: 1,
+      retomadaEm: 2,
+      limpeza: 'window' as const,
+    }
+    const cases: [object, boolean][] = [
+      [lab, true],
+      [{ ...lab, limpeza: 'agora' }, false],
+      [{ ...lab, ligadaEm: '1' }, false],
+      [{ ...lab, retomadaEm: null }, false],
+    ]
+    for (const [stored, kept] of cases) {
+      resetTodosStoreForTests()
+      const nightRun = { current: null, nights: {}, lab: stored }
+      await hydrateTodos(fakeStorage({ nightRun }).storage, { todos: [], storagePath: '' })
+      expect(useTodosStore.getState().nightRun.lab ?? null).toEqual(kept ? lab : null)
+    }
+  })
+
   it('reconsiders an ended night when its settings change', async () => {
     await hydrateTodos(fakeStorage().storage, { todos: [], storagePath: '' })
     const night = {

@@ -330,6 +330,28 @@ export async function runValidation(cwd: string, commands: string[]): Promise<Va
   return invoke<ValidationResult>('run_validation', { cwd, commands })
 }
 
+/** The lab `campanhas.py` calls the night scheduler may make (agent-workflow-lab#1087). */
+export type LabNightAction =
+  | 'noite-flag estado'
+  | 'noite-flag ligar'
+  | 'noite-flag desligar'
+  | 'coordenador tomar'
+  | 'coordenador estado'
+  | 'listar --noite'
+  | 'selecionar --dry-run'
+
+export type LabNightOutput = { code: number; stdout: string }
+
+/** Runs `python <lab>/bin/campanhas.py <acao>` in `cwd`; `coordenador` only for the lock calls. */
+export async function labNight(
+  lab: string,
+  cwd: string,
+  acao: LabNightAction,
+  coordenador?: string,
+): Promise<LabNightOutput> {
+  return invoke<LabNightOutput>('lab_night', { lab, cwd, acao, coordenador: coordenador ?? null })
+}
+
 export async function startGsdWatcher(projectId: string, repoPath: string): Promise<void> {
   await invoke('start_gsd_watcher', { projectId, repoPath })
 }

@@ -71,6 +71,11 @@ describe('canInvoke', () => {
       expect(canInvoke(['invoke:*'], command)).toBe(false)
     }
   })
+
+  it('never lets a plugin turn the lab night on or take its coordinator lock', () => {
+    expect(canInvoke(['invoke:*'], 'lab_night')).toBe(false)
+    expect(canInvoke(['invoke:lab_night'], 'lab_night')).toBe(false)
+  })
 })
 
 describe('grants', () => {

@@ -40,6 +40,7 @@ mod graphify;
 mod handoff;
 mod health_probe;
 mod jev;
+mod lab_night;
 mod logging;
 mod markdown_reader;
 mod mcp_agents;
@@ -595,6 +596,7 @@ pub fn run() {
             telemetry::get_telemetry_metrics,
             telemetry::get_telemetry_traces,
             validation::run_validation,
+            lab_night::lab_night,
             planning::start_gsd_watcher,
             planning::stop_gsd_watcher,
             planning::planning_audit_record,

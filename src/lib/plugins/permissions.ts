@@ -51,6 +51,8 @@ const FORBIDDEN_COMMANDS = new Set([
   'delete_filesystem_entry',
   'mcp_reveal_env',
   'remote_control_open_pairing',
+  // Turns the lab night on and off and takes its coordinator lock (agent-workflow-lab#1087).
+  'lab_night',
 ])
 
 export function canInvoke(capabilities: readonly string[], command: string): boolean {

@@ -595,6 +595,13 @@ export const en = {
   'prefs.aiMemoryServiceDesc':
     'Install the local memory service, start or stop it, and see what it has stored.',
   'prefs.categoryAppearanceDesc': 'Customize the interface colors and scale.',
+  'prefs.sidebarLeft': 'Left sidebar',
+  'prefs.sidebarRight': 'Right sidebar',
+  'prefs.sidebarDesc':
+    'Drag an icon, or use the arrow keys on its handle, to reorder. Which sidebar a plugin panel opens in is set above, in Layout.',
+  'prefs.sidebarIconMove': 'Move {name}',
+  'prefs.sidebarIconMoveHint': 'Drag, or press the up and down arrows, to reorder',
+  'prefs.sidebarIconLocked': 'Always shown, so the app stays reachable',
   'prefs.categoryRemoteControl': 'Remote Control',
   'prefs.categoryRemoteControlDesc': 'Manage LAN access, security policies, and connected devices.',
   'prefs.categoryShortcuts': 'Shortcuts',
@@ -1680,6 +1687,7 @@ export const en = {
   'rightSidebar.backToTodo': 'Back to Todo',
   'rightSidebar.markdownError': 'Could not load Markdown',
   'rightSidebar.navigation': 'Right sidebar navigation',
+  'rightSidebar.configure': 'Configure sidebar',
   'rightSidebar.todoTab': 'Todo',
   'rightSidebar.markdownTab': 'Markdown',
   'rightSidebar.gsdSyncTab': 'GSD Sync',

@@ -104,6 +104,24 @@ describe('PreferencesModal', { timeout: 20_000 }, () => {
     fireEvent.click(screen.getByRole('option', { name: /Voice/ }))
     expect(screen.getByTestId('voice-page')).toBeInTheDocument()
   })
+
+  it.each([
+    ['left sidebar', 'Left sidebar', 'sidebar-left'],
+    ['right sidebar', 'Right sidebar', 'sidebar-right'],
+  ])('takes a search for "%s" to that list in Appearance', async (query, name, settingId) => {
+    const revealed = vi.fn()
+    Element.prototype.scrollIntoView = function (this: HTMLElement) {
+      revealed(this.dataset.settingId)
+    }
+    useUiStore.getState().openModal_('preferences')
+    render(<PreferencesModal />)
+    fireEvent.change(screen.getByPlaceholderText('Search settings'), { target: { value: query } })
+    fireEvent.click(screen.getByRole('option', { name: new RegExp(name) }))
+
+    expect(await screen.findByRole('list', { name })).toBeInTheDocument()
+    await waitFor(() => expect(revealed).toHaveBeenCalledWith(settingId))
+  })
+
   it('closes an open dropdown on Escape and keeps the settings open', async () => {
     useUiStore.getState().openModal_('preferences')
     render(<PreferencesModal />)

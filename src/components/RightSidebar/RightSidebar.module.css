@@ -17,6 +17,20 @@
   flex: 0 0 auto;
 }
 
+/* The tabs shrink, then scroll, so the buttons after them are never cut off. */
+.tabStrip {
+  display: flex;
+  gap: 1px;
+  min-width: 0;
+  overflow-x: auto;
+  scrollbar-width: none;
+}
+
+/* The strip clips, so the focus ring is drawn inside the tab. */
+.tabStrip .sidebarTab:focus-visible {
+  outline-offset: -2px;
+}
+
 .sidebarTab {
   display: flex;
   align-items: center;
@@ -463,6 +477,12 @@
   background: transparent;
   font-size: 0;
   cursor: pointer;
+}
+
+/* Tabs give up width so the close button is not cut off at the minimum sidebar width. */
+:global([data-visual-style='clean']) .sidebarTab {
+  min-width: 18px;
+  flex: 0 1 24px;
 }
 
 :global([data-visual-style='clean']) :is(.sidebarTab, .toolbarUtility):hover {

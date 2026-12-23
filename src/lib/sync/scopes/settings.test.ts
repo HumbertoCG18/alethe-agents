@@ -26,6 +26,19 @@ describe('settings sync', () => {
     expect(setPreferences).toHaveBeenCalledWith({ uiZoom: 1.1 })
   })
 
+  it('collects, parses and applies the sidebar icon choice', async () => {
+    const sidebarIcons = { left: ['files'], right: [], hidden: ['mcp'] }
+    const host = { preferences: () => ({ sidebarIcons }), plugins: async () => [] }
+
+    const collected = await settingsScope.collect({ host } as unknown as ScopeContext)
+    expect(collected.preferences).toEqual({ sidebarIcons })
+    expect(settingsScope.parse(payload({ sidebarIcons }))?.preferences).toEqual({ sidebarIcons })
+
+    const setPreferences = vi.fn()
+    await settingsScope.apply(contextWith(setPreferences), payload({ sidebarIcons }), payload({}))
+    expect(setPreferences).toHaveBeenCalledWith({ sidebarIcons })
+  })
+
   it('applies a synced UI theme when the theme is fixed', async () => {
     const setPreferences = vi.fn()
     const fixed = { followSystem: false, light: 'min-light', dark: 'dracula' }

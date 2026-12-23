@@ -7,13 +7,15 @@ import {
   MessagesSquare,
   PanelRightClose,
   Plug,
+  Settings2,
   Sparkles,
 } from 'lucide-react'
 import { useEffect } from 'react'
 
 import { useGsdSyncAvailable } from '../../hooks/useGsdSyncSessions'
 import { useT } from '../../lib/i18n'
-import { sidebarTabLabel } from '../../lib/plugins'
+import { type SidebarTabContribution, sidebarTabLabel } from '../../lib/plugins'
+import { sidebarIconIds, useVisibleSidebarIcons } from '../../lib/sidebar/sidebarIcons'
 import { useSidebarViews } from '../../lib/sidebar/viewPlacement'
 import { useProjectsStore } from '../../stores/projectsStore'
 import { useUiStore } from '../../stores/uiStore'
@@ -83,115 +85,82 @@ export function RightSidebar() {
     openMarkdown,
   ])
 
+  type Tab = { label: string; Icon: SidebarTabContribution['icon']; open: () => void }
+  const tabs: Record<string, Tab> = {
+    markdown: { label: t('rightSidebar.markdownTab'), Icon: FileText, open: openMarkdown },
+    gsdSync: { label: t('rightSidebar.gsdSyncTab'), Icon: Sparkles, open: showGsdSyncSidebar },
+    mcp: { label: t('mcp.tab'), Icon: Plug, open: showMcp },
+    prs: { label: t('rightSidebar.prsTab'), Icon: GitPullRequest, open: showPrs },
+    agents: { label: t('rightSidebar.agentsTab'), Icon: Bot, open: showAgents },
+    plugins: {
+      label: t('pluginsTab.title'),
+      Icon: Blocks,
+      open: () => setRightSidebarMode('plugins'),
+    },
+  }
+  for (const tab of contributedTabs) {
+    tabs[tab.id] = {
+      label: sidebarTabLabel(t, tab),
+      Icon: tab.icon,
+      open: () => setRightSidebarMode(tab.id),
+    }
+  }
+  const tabIds = useVisibleSidebarIcons(
+    'right',
+    sidebarIconIds(
+      'right',
+      contributedTabs.map((tab) => tab.id),
+      { gsdSync: gsdSyncAvailable, mcp: mcpEnabled, prs: prsEnabled, agents: agentsPanelEnabled },
+    ),
+  )
+
   return (
     <aside className={styles.sidebar} aria-label={t('rightSidebar.navigation')}>
-      <div className={styles.sidebarTabs} role="tablist" aria-label={t('rightSidebar.navigation')}>
-        {chatViewActive ? (
-          <button
-            type="button"
-            role="tab"
-            aria-selected={mode === 'chat'}
-            className={`${styles.sidebarTab} ${mode === 'chat' ? styles.sidebarTabActive : ''}`}
-            onClick={() => setRightSidebarMode('chat')}
-            title={t('chatMode.tools.title')}
-          >
-            <MessagesSquare size={14} />
-            <span>{t('chatMode.tools.tab')}</span>
-          </button>
-        ) : null}
-        <button
-          type="button"
-          role="tab"
-          aria-selected={mode === 'markdown'}
-          className={`${styles.sidebarTab} ${mode === 'markdown' ? styles.sidebarTabActive : ''}`}
-          onClick={openMarkdown}
-          title={t('rightSidebar.markdownTab')}
-        >
-          <FileText size={14} />
-          <span>{t('rightSidebar.markdownTab')}</span>
-        </button>
-        {gsdSyncAvailable ? (
-          <button
-            type="button"
-            role="tab"
-            aria-selected={mode === 'gsdSync'}
-            className={`${styles.sidebarTab} ${mode === 'gsdSync' ? styles.sidebarTabActive : ''}`}
-            onClick={showGsdSyncSidebar}
-            title={t('rightSidebar.gsdSyncTab')}
-          >
-            <Sparkles size={14} />
-            <span>{t('rightSidebar.gsdSyncTab')}</span>
-          </button>
-        ) : null}
-        {contributedTabs.map((tab) => {
-          const TabIcon = tab.icon
-          const label = sidebarTabLabel(t, tab)
-          return (
+      <div className={styles.sidebarTabs}>
+        <div className={styles.tabStrip} role="tablist" aria-label={t('rightSidebar.navigation')}>
+          {chatViewActive ? (
             <button
-              key={tab.id}
               type="button"
               role="tab"
-              aria-selected={mode === tab.id}
-              className={`${styles.sidebarTab} ${mode === tab.id ? styles.sidebarTabActive : ''}`}
-              onClick={() => setRightSidebarMode(tab.id)}
-              title={label}
+              aria-selected={mode === 'chat'}
+              className={`${styles.sidebarTab} ${mode === 'chat' ? styles.sidebarTabActive : ''}`}
+              onClick={() => setRightSidebarMode('chat')}
+              title={t('chatMode.tools.title')}
             >
-              <TabIcon size={14} />
-              <span>{label}</span>
+              <MessagesSquare size={14} />
+              <span>{t('chatMode.tools.tab')}</span>
             </button>
-          )
-        })}
-        {mcpEnabled ? (
-          <button
-            type="button"
-            role="tab"
-            aria-selected={mode === 'mcp'}
-            className={`${styles.sidebarTab} ${mode === 'mcp' ? styles.sidebarTabActive : ''}`}
-            onClick={showMcp}
-            title={t('mcp.tab')}
-          >
-            <Plug size={14} />
-            <span>{t('mcp.tab')}</span>
-          </button>
-        ) : null}
-        {prsEnabled ? (
-          <button
-            type="button"
-            role="tab"
-            aria-selected={mode === 'prs'}
-            className={`${styles.sidebarTab} ${mode === 'prs' ? styles.sidebarTabActive : ''}`}
-            onClick={showPrs}
-            title={t('rightSidebar.prsTab')}
-          >
-            <GitPullRequest size={14} />
-            <span>{t('rightSidebar.prsTab')}</span>
-          </button>
-        ) : null}
-        {agentsPanelEnabled ? (
-          <button
-            type="button"
-            role="tab"
-            aria-selected={mode === 'agents'}
-            className={`${styles.sidebarTab} ${mode === 'agents' ? styles.sidebarTabActive : ''}`}
-            onClick={showAgents}
-            title={t('rightSidebar.agentsTab')}
-          >
-            <Bot size={14} />
-            <span>{t('rightSidebar.agentsTab')}</span>
-          </button>
-        ) : null}
+          ) : null}
+          {tabIds.map((id) => {
+            const { label, Icon, open } = tabs[id]
+            return (
+              <button
+                key={id}
+                type="button"
+                role="tab"
+                aria-selected={mode === id}
+                className={`${styles.sidebarTab} ${mode === id ? styles.sidebarTabActive : ''}`}
+                onClick={open}
+                title={label}
+              >
+                <Icon size={14} />
+                <span>{label}</span>
+              </button>
+            )
+          })}
+        </div>
+        <span className={styles.toolbarSpacer} />
         <button
           type="button"
-          role="tab"
-          aria-selected={mode === 'plugins'}
-          className={`${styles.sidebarTab} ${mode === 'plugins' ? styles.sidebarTabActive : ''}`}
-          onClick={() => setRightSidebarMode('plugins')}
-          title={t('pluginsTab.title')}
+          className={styles.toolbarUtility}
+          onClick={() =>
+            openModal('preferences', { category: 'appearance', target: 'sidebar-right' })
+          }
+          title={t('rightSidebar.configure')}
+          aria-label={t('rightSidebar.configure')}
         >
-          <Blocks size={14} />
-          <span>{t('pluginsTab.title')}</span>
+          <Settings2 size={14} />
         </button>
-        <span className={styles.toolbarSpacer} />
         {mode === 'mcp' && mcpEnabled ? (
           <button
             type="button"

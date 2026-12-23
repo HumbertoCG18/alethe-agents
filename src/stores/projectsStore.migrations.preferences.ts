@@ -46,6 +46,14 @@ function normalizeViewPlacements(
   return placements
 }
 
+/** Icon ids only; a file saved before the setting gets the default order with nothing hidden. */
+function normalizeSidebarIcons(raw: unknown): Preferences['sidebarIcons'] {
+  const stored = (raw ?? {}) as Record<string, unknown>
+  const ids = (value: unknown) =>
+    Array.isArray(value) ? value.filter((id): id is string => typeof id === 'string') : []
+  return { left: ids(stored.left), right: ids(stored.right), hidden: ids(stored.hidden) }
+}
+
 const USAGE_PROVIDER_IDS = Object.keys(DEFAULT_PREFERENCES.usageAccess) as UsageProviderId[]
 
 function isUsageAccessRecord(value: unknown): value is Partial<Record<UsageProviderId, unknown>> {
@@ -149,6 +157,7 @@ export function normalizePreferences(raw: LegacyPreferences | undefined): Prefer
     accountCreated: legacyAccountCreated,
     topbarStyle: preferences.topbarStyle === 'three-areas' ? 'three-areas' : 'classic',
     viewPlacements: normalizeViewPlacements(preferences),
+    sidebarIcons: normalizeSidebarIcons(raw?.sidebarIcons),
     mcpDefaultScope: preferences.mcpDefaultScope === 'project' ? 'project' : 'global',
     handoffScope: normalizeHandoffScope(raw?.handoffScope),
     experimentalAgentPermissionMode: normalizeExperimentalAgentPermissionMode(

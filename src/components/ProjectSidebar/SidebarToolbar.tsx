@@ -1,7 +1,8 @@
 import { Files, Folder, Plus, Search, Settings, SquareTerminal } from 'lucide-react'
 
 import { useT } from '../../lib/i18n'
-import { sidebarTabLabel } from '../../lib/plugins'
+import { type SidebarTabContribution, sidebarTabLabel } from '../../lib/plugins'
+import { sidebarIconIds, useVisibleSidebarIcons } from '../../lib/sidebar/sidebarIcons'
 import { useSidebarViews } from '../../lib/sidebar/viewPlacement'
 import { useUiStore } from '../../stores/uiStore'
 import styles from './SidebarToolbar.module.css'
@@ -14,46 +15,62 @@ export function SidebarToolbar({ activeProjectId }: { activeProjectId: string | 
   const setSidebarTab = useUiStore((s) => s.setLeftSidebarTab)
   const openModal = useUiStore((s) => s.openModal_)
   const contributedTabs = useSidebarViews('left')
+
+  const openBuiltIn = (tab: 'projects' | 'files') => {
+    setSidebarTab(tab)
+    setActiveView('workspace')
+  }
+  type ToolbarView = {
+    label: string
+    Icon: SidebarTabContribution['icon']
+    active: boolean
+    open: () => void
+  }
+  const buttons: Record<string, ToolbarView> = {
+    projects: {
+      label: t('ui.sidebar.projects'),
+      Icon: Folder,
+      active: activeView !== 'home' && sidebarTab === 'projects',
+      open: () => openBuiltIn('projects'),
+    },
+    files: {
+      label: t('ui.sidebar.files'),
+      Icon: Files,
+      active: activeView !== 'home' && sidebarTab === 'files',
+      open: () => openBuiltIn('files'),
+    },
+  }
+  for (const tab of contributedTabs) {
+    buttons[tab.id] = {
+      label: sidebarTabLabel(t, tab),
+      Icon: tab.icon,
+      active: sidebarTab === tab.id,
+      open: () => setSidebarTab(tab.id),
+    }
+  }
+  const buttonIds = useVisibleSidebarIcons(
+    'left',
+    sidebarIconIds(
+      'left',
+      contributedTabs.map((tab) => tab.id),
+    ),
+  )
+
   return (
     <>
       <div className={styles.sidebarToolbar} aria-label={t('ui.sidebar.navigation')}>
-        <button
-          type="button"
-          aria-label={t('ui.sidebar.projects')}
-          title={t('ui.sidebar.projects')}
-          className={`${styles.toolbarButton} ${activeView !== 'home' && sidebarTab === 'projects' ? styles.toolbarButtonActive : ''}`}
-          onClick={() => {
-            setSidebarTab('projects')
-            setActiveView('workspace')
-          }}
-        >
-          <Folder size={14} />
-        </button>
-        <button
-          type="button"
-          aria-label={t('ui.sidebar.files')}
-          title={t('ui.sidebar.files')}
-          className={`${styles.toolbarButton} ${activeView !== 'home' && sidebarTab === 'files' ? styles.toolbarButtonActive : ''}`}
-          onClick={() => {
-            setSidebarTab('files')
-            setActiveView('workspace')
-          }}
-        >
-          <Files size={14} />
-        </button>
-        {contributedTabs.map((tab) => {
-          const TabIcon = tab.icon
-          const label = sidebarTabLabel(t, tab)
+        {buttonIds.map((id) => {
+          const { label, Icon, active, open } = buttons[id]
           return (
             <button
-              key={tab.id}
+              key={id}
               type="button"
               aria-label={label}
               title={label}
-              className={`${styles.toolbarButton} ${sidebarTab === tab.id ? styles.toolbarButtonActive : ''}`}
-              onClick={() => setSidebarTab(tab.id)}
+              className={`${styles.toolbarButton} ${active ? styles.toolbarButtonActive : ''}`}
+              onClick={open}
             >
-              <TabIcon size={14} />
+              <Icon size={14} />
             </button>
           )
         })}

@@ -425,6 +425,28 @@ describe('preference normalization', () => {
   })
 })
 
+describe('sidebar icons normalization', () => {
+  const EMPTY_ICONS = { left: [], right: [], hidden: [] }
+
+  it('gives a profile saved without the choice the default bars', () => {
+    expect(normalizePreferences({}).sidebarIcons).toEqual(EMPTY_ICONS)
+  })
+
+  it('keeps a saved choice, ids the app no longer has included', () => {
+    const sidebarIcons = { left: [], right: [], hidden: ['jev', 'mcp', 'plugins'] }
+    expect(normalizePreferences({ sidebarIcons }).sidebarIcons).toEqual(sidebarIcons)
+  })
+
+  it('drops whatever is not a list of ids', () => {
+    expect(
+      normalizePreferences({
+        sidebarIcons: { left: 'files', right: [1, 'mcp', null] },
+      } as never).sidebarIcons,
+    ).toEqual({ left: [], right: ['mcp'], hidden: [] })
+    expect(normalizePreferences({ sidebarIcons: null } as never).sidebarIcons).toEqual(EMPTY_ICONS)
+  })
+})
+
 describe('router9 preference normalization', () => {
   it('backfills remote-mode fields for preferences saved before they existed', () => {
     const { router9 } = normalizePreferences({

@@ -207,6 +207,8 @@ export type Preferences = {
   gitControlPlacement?: 'left' | 'right'
   /** Sidebar a contributed view sits in, overriding the container its manifest declares. */
   viewPlacements: Record<string, 'left' | 'right'>
+  /** Sidebar icon ids: the saved order of each bar and the ones hidden from either. */
+  sidebarIcons: { left: string[]; right: string[]; hidden: string[] }
 
   /** Non-secret Spotify Developer Dashboard identifier for Now Playing. */
   spotifyClientId: string
@@ -420,6 +422,7 @@ export const DEFAULT_PREFERENCES: Preferences = {
   lastTerminalCreation: null,
   topbarStyle: 'classic',
   viewPlacements: {},
+  sidebarIcons: { left: [], right: [], hidden: [] },
   spotifyClientId: '',
   spotifyClientSecret: '',
   discordRichPresenceEnabled: false,

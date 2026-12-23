@@ -1,5 +1,4 @@
 use std::path::{Path, PathBuf};
-use std::process::Command;
 
 use serde_json::{json, Value};
 
@@ -7,6 +6,7 @@ use super::playbook_sets::{load, restore, save, select, PlaybookSet, BUNDLED_LAB
 use super::skill_playbooks::{skill_playbooks_path, BUNDLED_PLAYBOOKS};
 use super::skill_policy::{expand_home, skill_policy_path, HOME_ENV};
 use crate::orchestrator_core::{Core, OrchestrationSettings};
+use crate::process::child_env::command;
 
 use PlaybookSet::{Alethe, Custom, Lab};
 
@@ -425,7 +425,7 @@ fn a_leading_tilde_in_both_variables_is_the_persons_folder() {
     );
 
     // A child process, because the variables are process-wide and other tests run beside this one.
-    let output = Command::new(std::env::current_exe().expect("test binary"))
+    let output = command(std::env::current_exe().expect("test binary"))
         .args([
             "--exact",
             "orchestrator::playbook_sets_tests::a_leading_tilde_in_both_variables_is_the_persons_folder",

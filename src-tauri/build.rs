@@ -1,15 +1,6 @@
 use std::path::PathBuf;
 
 fn main() {
-    // On macOS, link libghostty.a (the Ghostty engine) that `ghostty_bridge` uses to embed native
-    // terminal surfaces. The binary is the prebuilt xcframework in src-tauri/vendor (see
-    // fetch-ghostty.sh).
-    //
-    // All of this is macOS-only: on Windows/Linux the build is untouched and `ghostty_bridge`
-    // compiles only its stubs.
-    #[cfg(target_os = "macos")]
-    link_libghostty();
-
     stage_remote_page_assets();
 
     tauri_build::build()
@@ -69,63 +60,4 @@ fn stub_asset(name: &str) -> String {
     } else {
         format!("console.error({HINT:?});\n")
     }
-}
-
-#[cfg(target_os = "macos")]
-fn link_libghostty() {
-    let manifest_dir = PathBuf::from(std::env::var("CARGO_MANIFEST_DIR").unwrap());
-    let slice = manifest_dir
-        .join("vendor")
-        .join("GhosttyKit.xcframework")
-        .join("macos-arm64_x86_64");
-    let lib = slice.join("libghostty.a");
-
-    // If the vendor files were not fetched yet (fetch-ghostty.sh did not run), warn clearly
-    // instead of failing with an obscure linker error. The bridge still compiles; it only
-    // returns an error at runtime if called.
-    if !lib.is_file() {
-        println!(
-            "cargo:warning=libghostty.a is missing at {}. Run src-tauri/vendor/fetch-ghostty.sh before building with the native macOS terminal.",
-            lib.display()
-        );
-        // Link directives are emitted only when the library exists, so builds that do not use
-        // the native terminal keep working.
-        return;
-    }
-
-    let headers = slice.join("Headers");
-
-    // Compile the Objective-C shim (ghostty_shim.m). It includes the real ghostty.h, so the
-    // include path points at the xcframework Headers. ARC is on for the NSPasteboard/NSString
-    // uses. The object lands in the crate's static lib.
-    cc::Build::new()
-        .file("ghostty_shim/ghostty_shim.m")
-        .include("ghostty_shim")
-        .include(&headers)
-        .flag("-fobjc-arc")
-        .flag("-fmodules")
-        .compile("alethe_ghostty_shim");
-    println!("cargo:rerun-if-changed=ghostty_shim/ghostty_shim.m");
-    println!("cargo:rerun-if-changed=ghostty_shim/ghostty_shim.h");
-
-    println!("cargo:rustc-link-search=native={}", slice.display());
-    println!("cargo:rustc-link-lib=static=ghostty");
-
-    // Runtime dependencies of the engine (see GhosttyKit's Package.swift and Ghostty's GPU
-    // rendering requirements on macOS).
-    println!("cargo:rustc-link-lib=c++");
-    println!("cargo:rustc-link-lib=framework=Carbon");
-    println!("cargo:rustc-link-lib=framework=Metal");
-    println!("cargo:rustc-link-lib=framework=MetalKit");
-    println!("cargo:rustc-link-lib=framework=QuartzCore");
-    println!("cargo:rustc-link-lib=framework=CoreVideo");
-    println!("cargo:rustc-link-lib=framework=CoreText");
-    println!("cargo:rustc-link-lib=framework=CoreGraphics");
-
-    // Tell the code libghostty is available to link, so `ghostty_bridge` can switch to the real
-    // FFI path (instead of the stub) through `#[cfg(ghostty_linked)]`.
-    println!("cargo:rustc-cfg=ghostty_linked");
-    println!("cargo:rustc-check-cfg=cfg(ghostty_linked)");
-
-    println!("cargo:rerun-if-changed={}", lib.display());
 }

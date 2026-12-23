@@ -1,0 +1,456 @@
+import { ArrowDown, ArrowUp, ChevronDown, ChevronRight, Plus, Trash2 } from 'lucide-react'
+import { nanoid } from 'nanoid'
+import { useMemo, useState } from 'react'
+
+import { agentLabel } from '../../../lib/agents/agentProviders'
+import { useT } from '../../../lib/i18n'
+import type { MessageKey } from '../../../lib/i18n/messages/en'
+import {
+  canFallBackToName,
+  ROUTING_EFFORT_CLASSES,
+  ROUTING_KINDS,
+} from '../../../lib/orchestrator/orchestrationSettings'
+import { applyRoutingPreset, ROUTING_PRESET_IDS } from '../../../lib/orchestrator/routingPresets'
+import type {
+  DelegateKind,
+  EffortClass,
+  OrchestrationRole,
+  QuotaGate,
+  RoutingPresetId,
+  RoutingRule,
+  RoutingSettings,
+} from '../../../lib/types'
+import { useProjectsStore } from '../../../stores/projectsStore'
+import { ClaudeIcon, CodexIcon } from '../../icons/AgentIcons'
+import { Button } from '../../ui/Button'
+import { Dropdown } from '../../ui/Dropdown'
+import { FieldHint, FieldLabel } from '../../ui/Field'
+import { IconButton } from '../../ui/IconButton'
+import { IconLabel } from '../../ui/IconLabel'
+import { Input } from '../../ui/Input'
+import { OptionCard, OptionCardIndicator, OptionCardText } from '../../ui/OptionCard'
+import { SettingRow, Switch } from './orchestration/rowControls'
+import styles from './RoutingSection.module.css'
+
+const PRESET_LABEL: Record<Exclude<RoutingPresetId, 'custom'>, MessageKey> = {
+  economy: 'prefs.routingPresetEconomy',
+  balanced: 'prefs.routingPresetBalanced',
+  performance: 'prefs.routingPresetPerformance',
+}
+const PRESET_DESC: Record<Exclude<RoutingPresetId, 'custom'>, MessageKey> = {
+  economy: 'prefs.routingPresetEconomyDesc',
+  balanced: 'prefs.routingPresetBalancedDesc',
+  performance: 'prefs.routingPresetPerformanceDesc',
+}
+const KIND_LABEL: Record<DelegateKind, MessageKey> = {
+  research: 'prefs.routingKindResearch',
+  code: 'prefs.routingKindCode',
+  review: 'prefs.routingKindReview',
+  command: 'prefs.routingKindCommand',
+  scrap: 'prefs.routingKindScrap',
+  docs: 'prefs.routingKindDocs',
+}
+const EFFORT_LABEL: Record<EffortClass, MessageKey> = {
+  light: 'prefs.routingEffortLight',
+  standard: 'prefs.routingEffortStandard',
+  deep: 'prefs.routingEffortDeep',
+}
+const WINDOW_LABEL: Record<QuotaGate['window'], MessageKey> = {
+  short: 'prefs.routingWindowShort',
+  week: 'prefs.routingWindowWeek',
+  opus: 'prefs.routingWindowOpus',
+}
+const BOTH_CRITICAL_LABEL: Record<RoutingSettings['onBothCritical'], MessageKey> = {
+  ask: 'prefs.routingOnBothCriticalAsk',
+  'run-cheapest': 'prefs.routingOnBothCriticalRunCheapest',
+  block: 'prefs.routingOnBothCriticalBlock',
+}
+const BOTH_CRITICAL: readonly RoutingSettings['onBothCritical'][] = ['ask', 'run-cheapest', 'block']
+
+type RoutingAgent = OrchestrationRole['agent']
+
+function RoutingAgentIcon({ agent }: { agent: RoutingAgent }) {
+  return agent === 'claude' ? <ClaudeIcon size={14} /> : <CodexIcon size={14} />
+}
+
+function agentOption(agent: RoutingAgent, label = agentLabel(agent)) {
+  return (
+    <IconLabel>
+      <RoutingAgentIcon agent={agent} />
+      {label}
+    </IconLabel>
+  )
+}
+
+function roleOption(name: string, roles: readonly OrchestrationRole[]) {
+  const agents = [...new Set(roles.filter((role) => role.name === name).map((role) => role.agent))]
+  return (
+    <IconLabel>
+      {agents.map((agent) => (
+        <RoutingAgentIcon key={agent} agent={agent} />
+      ))}
+      {name}
+    </IconLabel>
+  )
+}
+
+// A whole percent within [min, max], or undefined when the input is empty or out of range.
+function percentFrom(raw: string, min: number, max: number): number | undefined {
+  if (raw.trim() === '') return undefined
+  const value = Number(raw)
+  return Number.isInteger(value) && value >= min && value <= max ? value : undefined
+}
+
+const toggleValue = <T,>(list: T[], value: T): T[] =>
+  list.includes(value) ? list.filter((entry) => entry !== value) : [...list, value]
+
+export function RoutingSection() {
+  const t = useT()
+  const settings = useProjectsStore((state) => state.preferences.orchestration)
+  const setPreferences = useProjectsStore((state) => state.setPreferences)
+  // The rule list is long, so it stays folded until asked for.
+  const [advancedOpen, setAdvancedOpen] = useState(false)
+
+  const routing = settings.routing
+  const roleNames = useMemo(
+    () => [...new Set(settings.roles.map((role) => role.name))],
+    [settings.roles],
+  )
+
+  const saveRouting = (patch: Partial<RoutingSettings>) =>
+    setPreferences({ orchestration: { ...settings, routing: { ...routing, ...patch } } })
+  // Any hand edit of the rules leaves the preset world behind.
+  const saveRules = (rules: RoutingRule[]) => saveRouting({ rules, preset: 'custom' })
+
+  const applyPreset = (presetId: Exclude<RoutingPresetId, 'custom'>) => {
+    const next = applyRoutingPreset(presetId, settings.roles)
+    // Preset roles redefine names a kept role may fall back to, so revalidate fallbacks.
+    const roles = next.roles.map((role: OrchestrationRole) =>
+      role.fallback && !canFallBackToName(role, role.fallback, next.roles)
+        ? { ...role, fallback: null }
+        : role,
+    )
+    setPreferences({
+      orchestration: {
+        ...settings,
+        roles,
+        routing: { ...routing, rules: next.rules, preset: presetId },
+      },
+    })
+  }
+
+  const patchRule = (id: string, patch: Partial<RoutingRule>) =>
+    saveRules(routing.rules.map((rule) => (rule.id === id ? { ...rule, ...patch } : rule)))
+
+  const moveRule = (index: number, delta: -1 | 1) => {
+    const rules = [...routing.rules]
+    const [rule] = rules.splice(index, 1)
+    rules.splice(index + delta, 0, rule)
+    saveRules(rules)
+  }
+
+  const addRule = () =>
+    saveRules([
+      ...routing.rules,
+      { id: nanoid(8), enabled: true, kinds: [], efforts: [], gates: [], role: roleNames[0] },
+    ])
+
+  return (
+    <div className={styles.stack}>
+      <div className={styles.presets}>
+        {ROUTING_PRESET_IDS.map((presetId) => (
+          <OptionCard
+            key={presetId}
+            type="button"
+            aria-pressed={routing.preset === presetId}
+            selected={routing.preset === presetId}
+            onClick={() => applyPreset(presetId)}
+          >
+            <OptionCardIndicator />
+            <OptionCardText>
+              <strong>{t(PRESET_LABEL[presetId])}</strong>
+              <small>{t(PRESET_DESC[presetId])}</small>
+            </OptionCardText>
+          </OptionCard>
+        ))}
+        <OptionCard
+          type="button"
+          disabled
+          aria-pressed={routing.preset === 'custom'}
+          title={t('prefs.routingCustomHint')}
+          selected={routing.preset === 'custom'}
+        >
+          <OptionCardIndicator />
+          <OptionCardText>
+            <strong>{t('prefs.routingPresetCustom')}</strong>
+            <small>{t('prefs.routingPresetCustomDesc')}</small>
+          </OptionCardText>
+        </OptionCard>
+      </div>
+
+      <div className={styles.group}>
+        <SettingRow
+          label={t('prefs.routingCriticalThreshold')}
+          hint={t('prefs.routingCriticalThresholdHint')}
+        >
+          <Input
+            className={styles.number}
+            type="number"
+            min={10}
+            max={99}
+            step={1}
+            aria-label={t('prefs.routingCriticalThreshold')}
+            value={routing.criticalThreshold}
+            onChange={(event) => {
+              const percent = percentFrom(event.target.value, 10, 99)
+              if (percent !== undefined) saveRouting({ criticalThreshold: percent })
+            }}
+          />
+          <span className={styles.unit}>%</span>
+        </SettingRow>
+        <SettingRow
+          label={t('prefs.routingAllowOpusOnDeep')}
+          hint={t('prefs.routingAllowOpusOnDeepHint')}
+        >
+          <Switch
+            checked={routing.allowOpusOnDeep}
+            label={t('prefs.routingAllowOpusOnDeep')}
+            onChange={(allowOpusOnDeep) => saveRouting({ allowOpusOnDeep })}
+          />
+        </SettingRow>
+        <SettingRow label={t('prefs.routingOnBothCritical')}>
+          <Dropdown
+            rootClassName={styles.select}
+            value={routing.onBothCritical}
+            ariaLabel={t('prefs.routingOnBothCritical')}
+            options={BOTH_CRITICAL.map((value) => ({
+              value,
+              label: t(BOTH_CRITICAL_LABEL[value]),
+            }))}
+            onChange={(value) => {
+              const onBothCritical = BOTH_CRITICAL.find((entry) => entry === value)
+              if (onBothCritical) saveRouting({ onBothCritical })
+            }}
+          />
+        </SettingRow>
+      </div>
+
+      <button
+        type="button"
+        className={styles.advancedToggle}
+        aria-expanded={advancedOpen}
+        onClick={() => setAdvancedOpen((open) => !open)}
+      >
+        {advancedOpen ? <ChevronDown size={14} /> : <ChevronRight size={14} />}
+        {t('prefs.routingAdvanced', { count: routing.rules.length })}
+      </button>
+
+      {advancedOpen ? (
+        <div className={styles.rules}>
+          <FieldHint as="p">{t('prefs.routingRulesHint')}</FieldHint>
+          {routing.rules.map((rule, index) => {
+            const n = index + 1
+            const roleMissing = !roleNames.includes(rule.role)
+            const roleOptions = roleMissing
+              ? [
+                  { value: rule.role, label: rule.role },
+                  ...roleNames.map((name) => ({
+                    value: name,
+                    label: roleOption(name, settings.roles),
+                  })),
+                ]
+              : roleNames.map((name) => ({
+                  value: name,
+                  label: roleOption(name, settings.roles),
+                }))
+            return (
+              <div key={rule.id} className={styles.rule}>
+                <div className={styles.ruleHeader}>
+                  <Switch
+                    checked={rule.enabled}
+                    label={t('prefs.routingRuleEnabled', { n })}
+                    onChange={(enabled) => patchRule(rule.id, { enabled })}
+                  />
+                  <Dropdown
+                    value={rule.role}
+                    ariaLabel={t('prefs.routingRuleRole', { n })}
+                    options={roleOptions}
+                    onChange={(value) => patchRule(rule.id, { role: value })}
+                  />
+                  <span className={styles.ruleHeaderSpacer} />
+                  <IconButton
+                    size="sm"
+                    type="button"
+                    aria-label={t('prefs.routingRuleMoveUp', { n })}
+                    disabled={index === 0}
+                    onClick={() => moveRule(index, -1)}
+                  >
+                    <ArrowUp size={13} />
+                  </IconButton>
+                  <IconButton
+                    size="sm"
+                    type="button"
+                    aria-label={t('prefs.routingRuleMoveDown', { n })}
+                    disabled={index === routing.rules.length - 1}
+                    onClick={() => moveRule(index, 1)}
+                  >
+                    <ArrowDown size={13} />
+                  </IconButton>
+                  <IconButton
+                    size="sm"
+                    type="button"
+                    aria-label={t('prefs.routingRuleRemove', { n })}
+                    onClick={() => saveRules(routing.rules.filter((other) => other.id !== rule.id))}
+                  >
+                    <Trash2 size={13} />
+                  </IconButton>
+                </div>
+                {roleMissing ? (
+                  <p className={styles.warning}>
+                    {t('prefs.routingRuleRoleMissing', { name: rule.role })}
+                  </p>
+                ) : null}
+
+                <div className={styles.ruleGroup}>
+                  <FieldLabel as="span">{t('prefs.routingRuleKinds')}</FieldLabel>
+                  <div className={styles.chipRow}>
+                    {ROUTING_KINDS.map((kind) => (
+                      <button
+                        key={kind}
+                        type="button"
+                        aria-pressed={rule.kinds.includes(kind)}
+                        className={`${styles.chip} ${
+                          rule.kinds.includes(kind) ? styles.chipActive : ''
+                        }`}
+                        onClick={() => patchRule(rule.id, { kinds: toggleValue(rule.kinds, kind) })}
+                      >
+                        {t(KIND_LABEL[kind])}
+                      </button>
+                    ))}
+                  </div>
+                </div>
+
+                <div className={styles.ruleGroup}>
+                  <FieldLabel as="span">{t('prefs.routingRuleEfforts')}</FieldLabel>
+                  <div className={styles.chipRow}>
+                    {ROUTING_EFFORT_CLASSES.map((effort) => (
+                      <button
+                        key={effort}
+                        type="button"
+                        aria-pressed={rule.efforts.includes(effort)}
+                        className={`${styles.chip} ${
+                          rule.efforts.includes(effort) ? styles.chipActive : ''
+                        }`}
+                        onClick={() =>
+                          patchRule(rule.id, { efforts: toggleValue(rule.efforts, effort) })
+                        }
+                      >
+                        {t(EFFORT_LABEL[effort])}
+                      </button>
+                    ))}
+                  </div>
+                  <FieldHint>{t('prefs.routingMatchAny')}</FieldHint>
+                </div>
+
+                <div className={styles.ruleGroup}>
+                  <FieldLabel as="span">{t('prefs.routingRuleGates')}</FieldLabel>
+                  {rule.gates.map((gate, gateIndex) => (
+                    <div key={gateIndex} className={styles.gate}>
+                      <Dropdown
+                        value={gate.agent}
+                        ariaLabel={t('prefs.routingRuleGateAgent')}
+                        options={(['claude', 'codex'] as QuotaGate['agent'][]).map((agent) => ({
+                          value: agent,
+                          label: agentOption(agent),
+                        }))}
+                        onChange={(value) =>
+                          patchRule(rule.id, {
+                            gates: rule.gates.map((other, i) =>
+                              i === gateIndex
+                                ? { ...other, agent: value as QuotaGate['agent'] }
+                                : other,
+                            ),
+                          })
+                        }
+                      />
+                      <Dropdown
+                        value={gate.window}
+                        ariaLabel={t('prefs.routingRuleGateWindow')}
+                        options={(['short', 'week', 'opus'] as QuotaGate['window'][]).map(
+                          (window) => ({ value: window, label: t(WINDOW_LABEL[window]) }),
+                        )}
+                        onChange={(value) =>
+                          patchRule(rule.id, {
+                            gates: rule.gates.map((other, i) =>
+                              i === gateIndex
+                                ? { ...other, window: value as QuotaGate['window'] }
+                                : other,
+                            ),
+                          })
+                        }
+                      />
+                      <Input
+                        type="number"
+                        min={1}
+                        max={99}
+                        step={1}
+                        value={gate.below}
+                        aria-label={t('prefs.routingRuleGateBelow')}
+                        onChange={(event) => {
+                          const percent = percentFrom(event.target.value, 1, 99)
+                          if (percent === undefined) return
+                          patchRule(rule.id, {
+                            gates: rule.gates.map((other, i) =>
+                              i === gateIndex ? { ...other, below: percent } : other,
+                            ),
+                          })
+                        }}
+                      />
+                      <IconButton
+                        size="sm"
+                        type="button"
+                        aria-label={t('prefs.routingRuleGateRemove')}
+                        onClick={() =>
+                          patchRule(rule.id, {
+                            gates: rule.gates.filter((_, i) => i !== gateIndex),
+                          })
+                        }
+                      >
+                        <Trash2 size={13} />
+                      </IconButton>
+                    </div>
+                  ))}
+                  <Button
+                    size="sm"
+                    type="button"
+                    onClick={() =>
+                      patchRule(rule.id, {
+                        gates: [...rule.gates, { agent: 'claude', window: 'short', below: 50 }],
+                      })
+                    }
+                  >
+                    <Plus size={13} />
+                    {t('prefs.routingRuleGateAdd')}
+                  </Button>
+                </div>
+              </div>
+            )
+          })}
+          <Button
+            size="sm"
+            type="button"
+            disabled={roleNames.length === 0}
+            title={roleNames.length === 0 ? t('prefs.routingRulesNeedRole') : undefined}
+            onClick={addRule}
+          >
+            <Plus size={14} />
+            {t('prefs.routingRuleAdd')}
+          </Button>
+          {roleNames.length === 0 ? (
+            <FieldHint as="p">{t('prefs.routingRulesNeedRole')}</FieldHint>
+          ) : null}
+        </div>
+      ) : null}
+    </div>
+  )
+}

@@ -2,9 +2,8 @@ import { useDraggable, useDroppable } from '@dnd-kit/core'
 import { FolderOpen, GripVertical, Maximize2, Minimize2, Trash2 } from 'lucide-react'
 import { memo, useRef } from 'react'
 
-import { askConfirm } from '../../lib/dialog'
 import { useT } from '../../lib/i18n'
-import { pathSegments } from '../../lib/paths'
+import { pathSegments } from '../../lib/platform/paths'
 import { openInFileExplorer } from '../../lib/tauri'
 import type { Terminal as TerminalEntry } from '../../lib/types'
 import { useProjectsStore } from '../../stores/projectsStore'
@@ -33,7 +32,6 @@ export const ImagePane = memo(function ImagePane({
   const clearPaneSelection = useUiStore((state) => state.clearPaneSelection)
   const groupPanes = useProjectsStore((state) => state.groupPanes)
   const deleteTerminal = useProjectsStore((state) => state.deleteTerminal)
-  const reopenLegacyFilePane = useProjectsStore((state) => state.reopenLegacyFilePane)
   const paneRef = useRef<HTMLDivElement | null>(null)
   const draggable = useDraggable({ id: `pane:${terminal.id}`, disabled: isFocusMode || preview })
   const droppable = useDroppable({ id: `pane:${terminal.id}`, disabled: isFocusMode || preview })
@@ -42,8 +40,8 @@ export const ImagePane = memo(function ImagePane({
     draggable.setNodeRef(node)
     droppable.setNodeRef(node)
   }
-  const onDelete = async () => {
-    if (await askConfirm(t('ui.markdown.confirmClose', { name: terminal.name }))) {
+  const onDelete = () => {
+    if (window.confirm(t('ui.markdown.confirmClose', { name: terminal.name }))) {
       deleteTerminal(projectId, terminal.id)
       if (isFocusMode) setFocusedTerminal(null)
     }
@@ -125,11 +123,7 @@ export const ImagePane = memo(function ImagePane({
         ) : null}
       </header>
       <div className={styles.body}>
-        <ImagePreview
-          path={filePath}
-          scope={terminal.fileScope}
-          onReopen={() => reopenLegacyFilePane(projectId, terminal.id)}
-        />
+        <ImagePreview path={filePath} />
       </div>
     </div>
   )

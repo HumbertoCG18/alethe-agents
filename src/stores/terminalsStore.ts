@@ -1,13 +1,12 @@
 import { create } from 'zustand'
 
-import type { PtyStatus, SubTab } from '../lib/types'
-
-export const IO_TIMESTAMP_THROTTLE_MS = 250
+import { clearPtyIo, forgetPtyIo, recordPtyIo, resetPtyIo } from '../lib/pty/ptyIoClock'
+import type { PtyStatus } from '../lib/types'
 
 export type TerminalSnapshot = {
   ansiBuffer: string
   scrollTop: number
-  options: Record<string, any>
+  options: Record<string, unknown>
   cursor?: { col: number; row: number }
   selection?: string
 }
@@ -24,19 +23,11 @@ export type PtyRuntime = {
 
   spawnedAt: number
 
-  lastIoAt: number
-
   expectedOldExits: number
   lastFocusedAt?: number
   poolState?: 'ACTIVE' | 'HIBERNATING' | 'HIBERNATED' | 'RESTORING' | 'FAILED'
   snapshot?: TerminalSnapshot | null
 }
-
-/** Whether any of `tabs` runs in a pty that is working now. */
-export const anyTabWorking = (
-  tabs: readonly Pick<SubTab, 'ptyId'>[],
-  byPtyId: Readonly<Record<string, Pick<PtyRuntime, 'status'>>>,
-): boolean => tabs.some((tab) => !!tab.ptyId && byPtyId[tab.ptyId]?.status === 'working')
 
 type TerminalsState = {
   byPtyId: Record<string, PtyRuntime>
@@ -64,7 +55,6 @@ function emptyRuntime(ptyId: string): PtyRuntime {
     alive: true,
     parked: false,
     spawnedAt: now,
-    lastIoAt: now,
     expectedOldExits: 0,
     lastFocusedAt: Date.now(),
     poolState: 'ACTIVE',
@@ -72,14 +62,18 @@ function emptyRuntime(ptyId: string): PtyRuntime {
   }
 }
 
-export const useTerminalsStore = create<TerminalsState>((set) => ({
+export const useTerminalsStore = create<TerminalsState>((set, get) => ({
   byPtyId: {},
 
-  reset: () => set({ byPtyId: {} }),
+  reset: () => {
+    clearPtyIo()
+    set({ byPtyId: {} })
+  },
 
   registerPty: (ptyId) =>
     set((state) => {
       if (state.byPtyId[ptyId]?.alive) return state
+      resetPtyIo(ptyId)
       return { byPtyId: { ...state.byPtyId, [ptyId]: emptyRuntime(ptyId) } }
     }),
 
@@ -87,6 +81,7 @@ export const useTerminalsStore = create<TerminalsState>((set) => ({
     set((state) => {
       const current = state.byPtyId[ptyId]
       const base = current ?? emptyRuntime(ptyId)
+      resetPtyIo(ptyId)
       return {
         byPtyId: {
           ...state.byPtyId,
@@ -97,7 +92,6 @@ export const useTerminalsStore = create<TerminalsState>((set) => ({
             status: 'waiting',
             lastTransitionAt: Date.now(),
             spawnedAt: Date.now(),
-            lastIoAt: Date.now(),
             expectedOldExits: base.expectedOldExits + 1,
             poolState: 'ACTIVE',
             snapshot: null,
@@ -118,19 +112,10 @@ export const useTerminalsStore = create<TerminalsState>((set) => ({
       }
     }),
 
-  recordIo: (ptyId) =>
-    set((state) => {
-      const current = state.byPtyId[ptyId]
-      if (!current) return state
-      const now = Date.now()
-      if (now - current.lastIoAt < IO_TIMESTAMP_THROTTLE_MS) return state
-      return {
-        byPtyId: {
-          ...state.byPtyId,
-          [ptyId]: { ...current, lastIoAt: now },
-        },
-      }
-    }),
+  // Writes the non-reactive I/O clock only: no store update, so no selector re-runs per output event.
+  recordIo: (ptyId) => {
+    if (get().byPtyId[ptyId]) recordPtyIo(ptyId)
+  },
 
   markExited: (ptyId) =>
     set((state) => {
@@ -182,6 +167,7 @@ export const useTerminalsStore = create<TerminalsState>((set) => ({
   unregister: (ptyId) =>
     set((state) => {
       if (!(ptyId in state.byPtyId)) return state
+      forgetPtyIo(ptyId)
       const next = { ...state.byPtyId }
       delete next[ptyId]
       return { byPtyId: next }

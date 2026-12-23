@@ -1,8 +1,6 @@
 import { getCurrentWindow } from '@tauri-apps/api/window'
 import {
-  ArrowLeft,
-  ArrowRight,
-  Coffee,
+  Home,
   Maximize2,
   Menu,
   Minus,
@@ -11,452 +9,56 @@ import {
   PanelLeftOpen,
   PanelRightClose,
   PanelRightOpen,
-  Pause,
   Pencil,
-  Pin,
-  Play,
   RefreshCw,
-  Smartphone,
-  Timer,
   Users,
-  Workflow,
   X,
 } from 'lucide-react'
-import { useEffect, useState } from 'react'
+import { useState } from 'react'
 
 import { requestAppClose } from '../../hooks/useCloseConfirmation'
-import { useRouter9Runtime } from '../../hooks/useRouter9Runtime'
-import { getCachedAntigravityUsage } from '../../lib/antigravityUsageCache'
-import { loadClaudeUsage } from '../../lib/claudeUsageCache'
-import { getCachedCodexUsage } from '../../lib/codexUsageCache'
 import { useT } from '../../lib/i18n'
-import { observeClaudeReset, observeCodexReset } from '../../lib/limitResetWatch'
-import { formatShortcut } from '../../lib/platform'
-import {
-  antigravityBucketName,
-  codexHeadlineWindow,
-  hasCodexWindow,
-  killPty,
-  remoteControlInfo,
-} from '../../lib/tauri'
-import { useSidebarViews } from '../../lib/viewPlacement'
-import { usePomodoroStore } from '../../stores/pomodoroStore'
+import { useSidebarViews } from '../../lib/sidebar/viewPlacement'
 import { useProjectsStore } from '../../stores/projectsStore'
 import { useUiStore } from '../../stores/uiStore'
-import { AntigravityIcon, ClaudeIcon, CodexIcon } from '../icons/AgentIcons'
 import { ContextMenu, type MenuItem } from '../ProjectSidebar/ContextMenu'
-import { createActivityTracker } from './activityTracker'
+import { NotificationHistory } from './NotificationHistory'
+import { PomodoroTitleBarPill } from './PomodoroTitleBarPill'
+import { RemoteDevicePill } from './RemoteDevicePill'
 import styles from './TitleBar.module.css'
+import { MemoryPillButton, Router9PillButton } from './TitleBarPills'
+import { TitleBarUsagePills } from './TitleBarUsagePills'
+import { UiStallPill } from './UiStallPill'
+import { useTitleBarUsagePolling } from './useTitleBarUsagePolling'
+import { useWindowFocusedRef, useWindowTitle } from './useTitleBarWindow'
+import { WorkspaceTabStrip } from './WorkspaceTabStrip'
 
-const CLAUDE_POLL_INTERVAL_MS = 5 * 60_000
-const REMOTE_CONTROL_POLL_INTERVAL_MS = 2_000
 const APP_TITLE = import.meta.env.DEV ? '(DEV) Alethe' : 'Alethe'
-
-function usagePillColor(utilization: number): string {
-  if (utilization >= 80) return 'var(--status-offline)'
-  if (utilization >= 50) return 'var(--status-waiting)'
-  return 'var(--status-working)'
-}
-
-function formatResetTime(resetsAt: string): string {
-  try {
-    const diff = new Date(resetsAt).getTime() - Date.now()
-    if (diff <= 0) return 'resetting...'
-    const h = Math.floor(diff / 3_600_000)
-    const m = Math.floor((diff % 3_600_000) / 60_000)
-    return h > 0 ? `${h}h ${m}m` : `${m}m`
-  } catch {
-    return resetsAt
-  }
-}
-
-function formatPct(value: number): string {
-  return `${value.toFixed(0)}%`
-}
-
-function MemoryPillButton({ ramMb }: { ramMb: number }) {
-  const memoryStats = useUiStore((s) => s.memoryStats)
-  const openModal = useUiStore((s) => s.openModal_)
-  const t = useT()
-  const availableMb = memoryStats?.system_available_mb ?? 16384
-
-  let pressureClass = ''
-  if (availableMb < 256) {
-    pressureClass = styles.ramPressureCritical
-  } else if (availableMb < 512) {
-    pressureClass = styles.ramPressureHigh
-  } else if (availableMb < 1024) {
-    pressureClass = styles.ramPressureMedium
-  } else if (availableMb < 2048) {
-    pressureClass = styles.ramPressureLow
-  }
-
-  return (
-    <button
-      type="button"
-      className={`${styles.ramPill} ${pressureClass}`}
-      title={`${t('ui.titlebar.openMemoryAnalytics')} · ${availableMb.toFixed(0)} MB livre`}
-      onClick={() => openModal('memoryAnalytics')}
-    >
-      {ramMb.toFixed(0)} MB
-    </button>
-  )
-}
-
-function Router9PillButton() {
-  const t = useT()
-  const { config, status, hasInstall, busy, start, stop } = useRouter9Runtime()
-  if (!config.enabled || !hasInstall) return null
-  return (
-    <button
-      type="button"
-      className={`${styles.ramPill} ${status?.running ? '' : styles.ramPressureMedium}`}
-      title={status?.running ? t('router9.pillStop') : t('router9.pillStart')}
-      disabled={busy}
-      onClick={() => void (status?.running ? stop() : start()).catch(() => undefined)}
-    >
-      9router {status?.running ? t('router9.pillOn') : t('router9.pillOff')}
-    </button>
-  )
-}
-
-/** Small circular progress ring (SVG) showing how much of the current phase has
- *  elapsed. `progress` is 0..1; the icon sits centered on top of it. */
-function PomodoroRing({
-  progress,
-  color,
-  children,
-}: {
-  progress: number
-  color: string
-  children: React.ReactNode
-}) {
-  const size = 18
-  const strokeWidth = 2
-  const radius = (size - strokeWidth) / 2
-  const circumference = 2 * Math.PI * radius
-  const offset = circumference * (1 - Math.min(1, Math.max(0, progress)))
-  return (
-    <span className={styles.pomodoroRing}>
-      <svg
-        width={size}
-        height={size}
-        viewBox={`0 0 ${size} ${size}`}
-        className={styles.pomodoroRingSvg}
-        aria-hidden="true"
-      >
-        <circle
-          cx={size / 2}
-          cy={size / 2}
-          r={radius}
-          fill="none"
-          stroke="currentColor"
-          strokeOpacity={0.22}
-          strokeWidth={strokeWidth}
-        />
-        <circle
-          cx={size / 2}
-          cy={size / 2}
-          r={radius}
-          fill="none"
-          stroke={color}
-          strokeWidth={strokeWidth}
-          strokeLinecap="round"
-          strokeDasharray={circumference}
-          strokeDashoffset={offset}
-        />
-      </svg>
-      <span className={styles.pomodoroRingIcon} style={{ color }}>
-        {children}
-      </span>
-    </span>
-  )
-}
-
-function PomodoroTitleBarPill() {
-  const t = useT()
-  const phase = usePomodoroStore((s) => s.phase)
-  const status = usePomodoroStore((s) => s.status)
-  const endsAt = usePomodoroStore((s) => s.endsAt)
-  const remainingMsAtPause = usePomodoroStore((s) => s.remainingMsAtPause)
-  const start = usePomodoroStore((s) => s.start)
-  const pause = usePomodoroStore((s) => s.pause)
-  const resume = usePomodoroStore((s) => s.resume)
-  const showTodoSidebar = useUiStore((s) => s.showTodoSidebar)
-  const setPreferences = useProjectsStore((s) => s.setPreferences)
-  const workMinutes = useProjectsStore((s) => s.preferences.pomodoroWorkMinutes)
-  const shortBreakMinutes = useProjectsStore((s) => s.preferences.pomodoroShortBreakMinutes)
-  const longBreakMinutes = useProjectsStore((s) => s.preferences.pomodoroLongBreakMinutes)
-  const [, forceTick] = useState(0)
-
-  useEffect(() => {
-    if (status !== 'running') return
-    const id = window.setInterval(() => forceTick((n) => n + 1), 1000)
-    return () => window.clearInterval(id)
-  }, [status])
-
-  if (status === 'idle') return null
-
-  const isBreak = phase === 'shortBreak' || phase === 'longBreak'
-  const totalMinutes =
-    phase === 'work' ? workMinutes : phase === 'longBreak' ? longBreakMinutes : shortBreakMinutes
-  const totalMs = Math.max(1, totalMinutes) * 60_000
-  const remainingMs =
-    status === 'paused'
-      ? (remainingMsAtPause ?? 0)
-      : status === 'running' && endsAt !== null
-        ? Math.max(0, endsAt - Date.now())
-        : 0
-  const progress = status === 'finished' ? 1 : 1 - remainingMs / totalMs
-  const totalSeconds = Math.ceil(remainingMs / 1000)
-  const countdownLabel = `${Math.floor(totalSeconds / 60)}:${(totalSeconds % 60).toString().padStart(2, '0')}`
-  const phaseLabel =
-    phase === 'work'
-      ? t('pomodoro.phaseWork')
-      : phase === 'shortBreak'
-        ? t('pomodoro.phaseShortBreak')
-        : t('pomodoro.phaseLongBreak')
-  const ringColor = isBreak ? 'var(--status-waiting)' : 'var(--status-working)'
-  const PhaseIcon = isBreak ? Coffee : Timer
-
-  const handleToggle = () => {
-    if (status === 'running') pause()
-    else if (status === 'paused') resume()
-    else start()
-  }
-
-  return (
-    <div className={styles.pomodoroPill} data-status={status}>
-      <button
-        type="button"
-        className={styles.pomodoroPillMain}
-        onClick={() => {
-          setPreferences({ rightSidebarVisible: true })
-          showTodoSidebar()
-        }}
-        title={t('pomodoro.titlebarOpen')}
-        aria-label={`${phaseLabel} ${countdownLabel}`}
-      >
-        <PomodoroRing progress={progress} color={ringColor}>
-          <PhaseIcon size={10} />
-        </PomodoroRing>
-        <span className={styles.pomodoroCountdown}>{countdownLabel}</span>
-      </button>
-      <span className={styles.pomodoroDivider} />
-      <button
-        type="button"
-        className={styles.pomodoroToggle}
-        onClick={handleToggle}
-        title={t(status === 'running' ? 'pomodoro.pause' : 'pomodoro.resume')}
-        aria-label={t(status === 'running' ? 'pomodoro.pause' : 'pomodoro.resume')}
-      >
-        {status === 'running' ? <Pause size={11} /> : <Play size={11} />}
-      </button>
-    </div>
-  )
-}
 
 export function TitleBar() {
   const t = useT()
   const toggleMainMenu = useUiStore((s) => s.toggleMainMenu)
-  const activeView = useUiStore((s) => s.activeView)
-  const agentCanvasSession = useUiStore((s) => s.agentCanvasSession)
-  const setAgentCanvasSession = useUiStore((s) => s.setAgentCanvasSession)
-  const setActiveView = useUiStore((s) => s.setActiveView)
   const ramMb = useUiStore((s) => s.ramMb)
-  const claudeUsage = useUiStore((s) => s.claudeUsage)
-  const claudeUsageStale = useUiStore((s) => s.claudeUsageError !== null)
-  const codexUsage = useUiStore((s) => s.codexUsage)
-  const antigravityUsage = useUiStore((s) => s.antigravityUsage)
   const updateInfo = useUiStore((s) => s.updateInfo)
-  const setCodexUsage = useUiStore((s) => s.setCodexUsage)
-  const setAntigravityUsage = useUiStore((s) => s.setAntigravityUsage)
   const openModal = useUiStore((s) => s.openModal_)
+  const activeView = useUiStore((s) => s.activeView)
+  const setActiveView = useUiStore((s) => s.setActiveView)
   const workspaceTabs = useProjectsStore((s) => s.workspace.tabs)
-  const activeWorkspaceTabId = useProjectsStore((s) => s.workspace.activeTabId)
-  const historyIndex = useProjectsStore((s) => s.workspace.historyIndex)
-  const historyLength = useProjectsStore((s) => s.workspace.history.length)
   const profiles = useProjectsStore((s) => s.profiles)
   const activeProfileId = useProjectsStore((s) => s.activeProfileId)
   const preferences = useProjectsStore((s) => s.preferences)
   const setPreferences = useProjectsStore((s) => s.setPreferences)
-  const usageAccess = preferences.usageAccess
   const rightSidebarTabs = useSidebarViews('right')
   const rightPanelEnabled = preferences.enabledFeatures.mcp || rightSidebarTabs.length > 0
-  const toggleWorkspaceTabPinned = useProjectsStore((s) => s.toggleWorkspaceTabPinned)
-  const closeSavedWorkspaceTab = useProjectsStore((s) => s.closeSavedWorkspaceTab)
-  const addWorkspaceTabToCurrent = useProjectsStore((s) => s.addWorkspaceTabToCurrent)
-  const activateWorkspaceTab = useProjectsStore((s) => s.activateWorkspaceTab)
-  const navigateWorkspaceHistory = useProjectsStore((s) => s.navigateWorkspaceHistory)
   const [tabMenu, setTabMenu] = useState<{ x: number; y: number; items: MenuItem[] } | null>(null)
-  const [remoteConnectedDevices, setRemoteConnectedDevices] = useState(0)
-  const [remoteBackendEnabled, setRemoteBackendEnabled] = useState(false)
   const activeProfile = profiles.find((profile) => profile.id === activeProfileId) ?? null
   const threeAreas = preferences.topbarStyle === 'three-areas'
-  const antigravityReady =
-    antigravityUsage?.status === 'ready' && antigravityUsage.buckets.length > 0
-  const remoteConnectedLabel =
-    remoteConnectedDevices > 0
-      ? t(
-          remoteConnectedDevices === 1
-            ? 'remote.topbarDeviceConnected'
-            : 'remote.topbarDevicesConnected',
-          { count: remoteConnectedDevices },
-        )
-      : t('remote.topbarEnabledIdle')
 
-  const closeAgentPlanning = () => {
-    if (!agentCanvasSession) return
-    if (activeView === 'agentCanvas') {
-      window.dispatchEvent(new CustomEvent('alethe:agent-canvas-exit'))
-      return
-    }
-    void killPty(agentCanvasSession.ptyId).catch(() => {})
-    setAgentCanvasSession(null)
-  }
+  const activeRef = useWindowFocusedRef()
 
-  const [tracker] = useState(createActivityTracker)
+  useTitleBarUsagePolling(activeRef)
 
-  useEffect(() => {
-    let cancelled = false
-    const refreshRemoteDevices = async () => {
-      if (!tracker.isActive()) return
-      try {
-        const info = await remoteControlInfo()
-        if (!cancelled) {
-          setRemoteConnectedDevices(info.connected_devices)
-          setRemoteBackendEnabled(info.enabled)
-        }
-      } catch {
-        if (!cancelled) {
-          setRemoteConnectedDevices(0)
-          setRemoteBackendEnabled(false)
-        }
-      }
-    }
-    void refreshRemoteDevices()
-    const interval = window.setInterval(
-      () => void refreshRemoteDevices(),
-      REMOTE_CONTROL_POLL_INTERVAL_MS,
-    )
-    return () => {
-      cancelled = true
-      window.clearInterval(interval)
-    }
-  }, [tracker])
-
-  // Each provider polls only while its usage reading is on: off schedules no timer at all.
-  useEffect(() => {
-    if (!usageAccess.claude) return
-    let cancelled = false
-    let interval: number | null = null
-    const tick = async () => {
-      if (!tracker.isActive()) return
-      const usage = await loadClaudeUsage()
-      if (usage && !cancelled) observeClaudeReset(usage)
-    }
-    const startupDelay = window.setTimeout(() => {
-      void tick()
-      interval = window.setInterval(tick, CLAUDE_POLL_INTERVAL_MS)
-    }, 1500)
-    const offActivate = tracker.onActivate(() => void tick())
-    return () => {
-      offActivate()
-      cancelled = true
-      window.clearTimeout(startupDelay)
-      if (interval !== null) window.clearInterval(interval)
-    }
-  }, [tracker, usageAccess.claude])
-
-  useEffect(() => {
-    if (!usageAccess.codex) return
-    let cancelled = false
-    let interval: number | null = null
-    let consecutiveFailures = 0
-    const tick = async () => {
-      if (!tracker.isActive()) return
-      try {
-        const usage = await getCachedCodexUsage()
-        if (!cancelled) {
-          setCodexUsage(usage)
-          observeCodexReset(usage)
-          consecutiveFailures = 0
-        }
-      } catch {
-        consecutiveFailures += 1
-        if (consecutiveFailures >= 3 && !cancelled) {
-          setCodexUsage(null)
-        }
-      }
-    }
-    const startupDelay = window.setTimeout(() => {
-      void tick()
-      interval = window.setInterval(tick, CLAUDE_POLL_INTERVAL_MS)
-    }, 2500)
-    const offActivate = tracker.onActivate(() => void tick())
-    return () => {
-      offActivate()
-      cancelled = true
-      window.clearTimeout(startupDelay)
-      if (interval !== null) window.clearInterval(interval)
-    }
-  }, [setCodexUsage, tracker, usageAccess.codex])
-
-  useEffect(() => {
-    if (!usageAccess.antigravity) return
-    let cancelled = false
-    let interval: number | null = null
-    const tick = async () => {
-      if (!tracker.isActive()) return
-      try {
-        const usage = await getCachedAntigravityUsage()
-        if (!cancelled) {
-          setAntigravityUsage(usage)
-        }
-      } catch {
-        if (!cancelled) {
-          setAntigravityUsage(null)
-        }
-      }
-    }
-    const startupDelay = window.setTimeout(() => {
-      void tick()
-      interval = window.setInterval(tick, CLAUDE_POLL_INTERVAL_MS)
-    }, 3000)
-    const offActivate = tracker.onActivate(() => void tick())
-    return () => {
-      offActivate()
-      cancelled = true
-      window.clearTimeout(startupDelay)
-      if (interval !== null) window.clearInterval(interval)
-    }
-  }, [setAntigravityUsage, tracker, usageAccess.antigravity])
-
-  const win = getCurrentWindow()
-
-  useEffect(() => {
-    const update = (focused: boolean) => {
-      tracker.set(focused && document.visibilityState === 'visible')
-    }
-    update(document.hasFocus())
-    const onVisibility = () => update(document.hasFocus())
-    document.addEventListener('visibilitychange', onVisibility)
-    let unlisten: (() => void) | undefined
-    void win
-      .onFocusChanged(({ payload }) => update(payload))
-      .then((fn) => {
-        unlisten = fn
-      })
-    return () => {
-      document.removeEventListener('visibilitychange', onVisibility)
-      unlisten?.()
-    }
-  }, [win, tracker])
-
-  useEffect(() => {
-    document.title = APP_TITLE
-    void win.setTitle(APP_TITLE)
-  }, [win])
+  useWindowTitle(APP_TITLE)
 
   return (
     <div
@@ -466,7 +68,7 @@ export function TitleBar() {
       style={
         {
           '--topbar-left-width': preferences.leftSidebarVisible
-            ? `${preferences.leftSidebarWidth}px`
+            ? `${Math.max(preferences.leftSidebarWidth, 38)}px`
             : '38px',
           '--topbar-right-width': preferences.rightSidebarVisible
             ? `${preferences.rightSidebarWidth}px`
@@ -474,7 +76,7 @@ export function TitleBar() {
         } as React.CSSProperties
       }
     >
-      <div className={styles.barStart}>
+      <div className={styles.barStart} data-tauri-drag-region>
         <button
           type="button"
           className={styles.iconBtn}
@@ -492,7 +94,7 @@ export function TitleBar() {
             preferences.leftSidebarVisible
               ? t('ui.titlebar.closeSidebar')
               : t('ui.titlebar.openSidebar')
-          } (${formatShortcut('Ctrl+B')})`}
+          } (Ctrl+B)`}
           aria-label={
             preferences.leftSidebarVisible
               ? t('ui.titlebar.closeSidebar')
@@ -505,6 +107,20 @@ export function TitleBar() {
           ) : (
             <PanelLeftOpen size={14} />
           )}
+        </button>
+        <button
+          type="button"
+          className={`${styles.iconBtn} ${activeView === 'home' ? styles.iconBtnActive : ''}`}
+          onClick={() => {
+            if (useUiStore.getState().leftSidebarTab === 'chat')
+              useUiStore.getState().setLeftSidebarTab('projects')
+            setActiveView('home')
+          }}
+          title={t('ui.sidebar.homeTitle', { shortcut: 'Ctrl+Shift+H' })}
+          aria-label={t('ui.sidebar.home')}
+          aria-pressed={activeView === 'home'}
+        >
+          <Home size={14} />
         </button>
         {threeAreas ? (
           <button
@@ -519,166 +135,14 @@ export function TitleBar() {
           </button>
         ) : null}
       </div>
-      {workspaceTabs.length > 0 || agentCanvasSession ? (
-        <div
-          className={styles.groupTabs}
-          role="tablist"
-          aria-label={t('ui.titlebar.recentTabs')}
-          data-tauri-drag-region
-        >
-          <div className={styles.historyControls}>
-            <button
-              type="button"
-              className={styles.historyBtn}
-              disabled={historyIndex <= 0}
-              onClick={() => {
-                navigateWorkspaceHistory(-1)
-                setActiveView('workspace')
-              }}
-              title={t('ui.titlebar.back')}
-              aria-label={t('ui.titlebar.back')}
-            >
-              <ArrowLeft size={13} />
-            </button>
-            <button
-              type="button"
-              className={styles.historyBtn}
-              disabled={historyIndex < 0 || historyIndex >= historyLength - 1}
-              onClick={() => {
-                navigateWorkspaceHistory(1)
-                setActiveView('workspace')
-              }}
-              title={t('ui.titlebar.forward')}
-              aria-label={t('ui.titlebar.forward')}
-            >
-              <ArrowRight size={13} />
-            </button>
-          </div>
-          {workspaceTabs.map((tab) => {
-            const active = activeWorkspaceTabId === tab.id
-            const count = tab.snapshot.containers.reduce(
-              (total, container) => total + container.paneIds.length,
-              0,
-            )
-            return (
-              <div
-                key={tab.id}
-                className={`${styles.groupTab} ${active ? styles.groupTabActive : ''} ${tab.pinned ? styles.groupTabPinned : ''}`}
-                onContextMenu={(event) => {
-                  event.preventDefault()
-                  setTabMenu({
-                    x: event.clientX,
-                    y: event.clientY,
-                    items: [
-                      {
-                        kind: 'item',
-                        label: t('ui.workspace.openIndividually'),
-                        onClick: () => {
-                          activateWorkspaceTab(tab.id)
-                          setActiveView('workspace')
-                        },
-                      },
-                      {
-                        kind: 'item',
-                        label: t('ui.workspace.addToCurrent'),
-                        onClick: () => {
-                          addWorkspaceTabToCurrent(tab.id)
-                          setActiveView('workspace')
-                        },
-                      },
-                      { kind: 'separator' },
-                      {
-                        kind: 'item',
-                        label: tab.pinned ? t('ui.titlebar.unpinTab') : t('ui.titlebar.pinTab'),
-                        onClick: () => toggleWorkspaceTabPinned(tab.id),
-                      },
-                      { kind: 'separator' },
-                      {
-                        kind: 'item',
-                        label: t('ui.titlebar.removeFromTopbar'),
-                        danger: true,
-                        onClick: () => closeSavedWorkspaceTab(tab.id),
-                      },
-                    ],
-                  })
-                }}
-              >
-                <button
-                  type="button"
-                  role="tab"
-                  aria-selected={active}
-                  className={styles.groupTabMain}
-                  onClick={() => {
-                    activateWorkspaceTab(tab.id)
-                    setActiveView('workspace')
-                  }}
-                  title={tab.label}
-                >
-                  {tab.pinned ? <Pin size={11} className={styles.groupTabPinIcon} /> : null}
-                  {tab.iconUrl ? (
-                    <img src={tab.iconUrl} alt="" className={styles.groupTabIcon} />
-                  ) : tab.kind === 'composition' ? (
-                    <Workflow size={14} className={styles.groupTabIconSvg} />
-                  ) : (
-                    <span
-                      className={styles.groupTabDot}
-                      style={{ background: tab.color ?? '#6ea8ff' }}
-                    />
-                  )}
-                  <span className={styles.groupTabName}>{tab.label}</span>
-                  <span className={styles.groupTabCount}>{count}</span>
-                </button>
-                <button
-                  type="button"
-                  className={styles.groupTabClose}
-                  onClick={(event) => {
-                    event.stopPropagation()
-                    closeSavedWorkspaceTab(tab.id)
-                  }}
-                  title={t('ui.titlebar.removeFromTopbar')}
-                  aria-label={t('ui.titlebar.removeNameFromTopbar', { name: tab.label })}
-                >
-                  <X size={11} />
-                </button>
-              </div>
-            )
-          })}
-          {agentCanvasSession ? (
-            <div
-              className={`${styles.groupTab} ${activeView === 'agentCanvas' ? styles.groupTabActive : ''}`}
-              title={agentCanvasSession.folder}
-            >
-              <button
-                type="button"
-                role="tab"
-                aria-selected={activeView === 'agentCanvas'}
-                className={styles.groupTabMain}
-                onClick={() => setActiveView('agentCanvas')}
-                title={agentCanvasSession.folder}
-              >
-                <Workflow size={14} className={styles.groupTabIconSvg} />
-                <span className={styles.groupTabName}>Agent Planning</span>
-              </button>
-              <button
-                type="button"
-                className={styles.groupTabClose}
-                onClick={(event) => {
-                  event.stopPropagation()
-                  closeAgentPlanning()
-                }}
-                title={t('ui.titlebar.closeAgentPlanning')}
-                aria-label={t('ui.titlebar.closeAgentPlanning')}
-              >
-                <X size={11} />
-              </button>
-            </div>
-          ) : null}
-        </div>
+      {workspaceTabs.length > 0 ? (
+        <WorkspaceTabStrip className={styles.groupTabs} onTabMenu={setTabMenu} />
       ) : null}
       <div className={styles.spacer} data-tauri-drag-region />
-      <div className={styles.barEnd}>
-        <div className={styles.widgets}>
+      <div className={styles.barEnd} data-tauri-drag-region>
+        <div className={styles.widgets} data-tauri-drag-region>
           <div className={styles.utilityGroup}>
+            <NotificationHistory />
             {!threeAreas ? (
               <button
                 type="button"
@@ -718,183 +182,9 @@ export function TitleBar() {
             ) : null}
           </div>
           <div className={styles.statusGroup}>
-            {remoteBackendEnabled ? (
-              <button
-                type="button"
-                className={
-                  remoteConnectedDevices > 0
-                    ? styles.remoteDevicePill
-                    : `${styles.remoteDevicePill} ${styles.remoteDevicePillIdle}`
-                }
-                onClick={() => openModal('remoteControl')}
-                title={remoteConnectedLabel}
-                aria-label={remoteConnectedLabel}
-              >
-                <Smartphone size={12} />
-                <span>{remoteConnectedLabel}</span>
-              </button>
-            ) : null}
-            {preferences.topbarShowClaudeUsage && claudeUsage !== null ? (
-              <div className={styles.usageWidget}>
-                <button
-                  type="button"
-                  className={`${styles.usagePill} ${styles.claudeUsage}`}
-                  // Kept from before a refresh the usage service refused, so not current.
-                  data-stale={claudeUsageStale ? 'true' : undefined}
-                  style={
-                    {
-                      '--pill-color': usagePillColor(claudeUsage.five_hour.utilization),
-                    } as React.CSSProperties
-                  }
-                  onClick={() => openModal('aiUsage')}
-                  title={t('ui.titlebar.openUsageDetails')}
-                  aria-label={t('ui.titlebar.openUsageDetails')}
-                >
-                  <ClaudeIcon size={13} />
-                  <span>{claudeUsage.five_hour.utilization.toFixed(0)}%</span>
-                </button>
-                <div
-                  className={styles.usagePopover}
-                  role="tooltip"
-                  aria-label={t('ui.titlebar.itemClaude')}
-                >
-                  <div className={styles.usagePopoverTitle}>{t('ui.titlebar.itemClaude')}</div>
-                  <div className={styles.usagePopoverMain}>
-                    <span>{t('widget.usage5h')}</span>
-                    <strong>{formatPct(claudeUsage.five_hour.utilization)}</strong>
-                  </div>
-                  <div className={styles.usagePopoverLine}>
-                    <span>{t('widget.week')}</span>
-                    <strong>{formatPct(claudeUsage.seven_day.utilization)}</strong>
-                  </div>
-                  {(claudeUsage.model_limits ?? []).map((limit) => (
-                    <div key={limit.model} className={styles.usagePopoverLine}>
-                      <span>{t('ws.usageModelLabel', { model: limit.model.toLowerCase() })}</span>
-                      <strong>{formatPct(limit.utilization)}</strong>
-                    </div>
-                  ))}
-                  <div className={styles.usagePopoverFooter}>
-                    {t('widget.resetLabel', { w: '5h' })} ·{' '}
-                    {formatResetTime(claudeUsage.five_hour.resets_at)}
-                  </div>
-                </div>
-              </div>
-            ) : null}
-            {preferences.topbarShowCodexUsage && codexUsage !== null ? (
-              <div className={styles.usageWidget}>
-                <button
-                  type="button"
-                  className={`${styles.usagePill} ${styles.codexUsage}`}
-                  style={
-                    {
-                      '--pill-color': usagePillColor(codexHeadlineWindow(codexUsage).used_percent),
-                    } as React.CSSProperties
-                  }
-                  onClick={() => openModal('aiUsage')}
-                  title={t('ui.titlebar.openUsageDetails')}
-                  aria-label={t('ui.titlebar.openUsageDetails')}
-                >
-                  <CodexIcon size={13} />
-                  <span>{codexHeadlineWindow(codexUsage).used_percent.toFixed(0)}%</span>
-                </button>
-                <div
-                  className={styles.usagePopover}
-                  role="tooltip"
-                  aria-label={t('ui.titlebar.itemCodex')}
-                >
-                  <div className={styles.usagePopoverTitle}>{t('ui.titlebar.itemCodex')}</div>
-                  {hasCodexWindow(codexUsage.primary) ? (
-                    <>
-                      <div className={styles.usagePopoverMain}>
-                        <span>{t('widget.usage5h')}</span>
-                        <strong>{formatPct(codexUsage.primary.used_percent)}</strong>
-                      </div>
-                      <div className={styles.usagePopoverLine}>
-                        <span>{t('widget.week')}</span>
-                        <strong>{formatPct(codexUsage.secondary.used_percent)}</strong>
-                      </div>
-                    </>
-                  ) : (
-                    <div className={styles.usagePopoverMain}>
-                      <span>{t('widget.week')}</span>
-                      <strong>{formatPct(codexUsage.secondary.used_percent)}</strong>
-                    </div>
-                  )}
-                  <div className={styles.usagePopoverLine}>
-                    <span>{t('widget.statusLabel')}</span>
-                    <strong>
-                      {codexUsage.rate_limited ? t('widget.statusLimited') : t('widget.statusOk')}
-                    </strong>
-                  </div>
-                  <div className={styles.usagePopoverFooter}>
-                    {t('widget.creditsLabel')} · {codexUsage.reset_credits}
-                  </div>
-                </div>
-              </div>
-            ) : null}
-            {preferences.topbarShowAntigravityUsage && antigravityUsage !== null ? (
-              <div className={styles.usageWidget}>
-                <button
-                  type="button"
-                  className={`${styles.usagePill} ${styles.antigravityUsage}`}
-                  style={
-                    {
-                      '--pill-color': antigravityReady
-                        ? usagePillColor(antigravityUsage.used_percent)
-                        : 'var(--fg-faint)',
-                    } as React.CSSProperties
-                  }
-                  onClick={() => openModal('aiUsage')}
-                  title={t('ui.titlebar.openUsageDetails')}
-                  aria-label={t('ui.titlebar.openUsageDetails')}
-                >
-                  <AntigravityIcon size={13} />
-                  <span>{antigravityReady ? formatPct(antigravityUsage.used_percent) : '—'}</span>
-                </button>
-                <div
-                  className={styles.usagePopover}
-                  role="tooltip"
-                  aria-label={t('ui.titlebar.itemAntigravity')}
-                >
-                  <div className={styles.usagePopoverTitle}>{t('ui.titlebar.itemAntigravity')}</div>
-                  {antigravityReady ? (
-                    <>
-                      <div className={styles.usagePopoverMain}>
-                        <span>{t('widget.mostUsed')}</span>
-                        <strong>{formatPct(antigravityUsage.used_percent)}</strong>
-                      </div>
-                      {antigravityUsage.buckets.map((bucket) => (
-                        <div
-                          className={styles.usagePopoverLine}
-                          key={`${bucket.label}:${bucket.window}`}
-                        >
-                          <span title={bucket.models.join(', ')}>
-                            {antigravityBucketName(bucket, t('widget.week'))}
-                          </span>
-                          <strong>
-                            {formatPct(bucket.used_percent)} · {formatResetTime(bucket.resets_at)}
-                          </strong>
-                        </div>
-                      ))}
-                    </>
-                  ) : (
-                    <div className={styles.usagePopoverMain}>
-                      <span>{t('widget.statusLabel')}</span>
-                      <strong>
-                        {antigravityUsage.status === 'no_cli'
-                          ? t('widget.antigravityNotInstalled')
-                          : t('widget.usageUnavailable')}
-                      </strong>
-                    </div>
-                  )}
-                  {antigravityUsage.cli_path ? (
-                    <div className={styles.usagePopoverFooter} title={antigravityUsage.cli_path}>
-                      {antigravityUsage.cli_path.split(/[\\/]/).pop()}
-                    </div>
-                  ) : null}
-                </div>
-              </div>
-            ) : null}
+            <RemoteDevicePill activeRef={activeRef} />
+            <TitleBarUsagePills />
+            <UiStallPill />
             {preferences.topbarShowMemory && ramMb !== null ? (
               <MemoryPillButton ramMb={ramMb} />
             ) : null}
@@ -939,7 +229,7 @@ export function TitleBar() {
         <button
           type="button"
           className={styles.windowBtn}
-          onClick={() => void win.minimize()}
+          onClick={() => void getCurrentWindow().minimize()}
           title={t('ui.titlebar.minimize')}
           aria-label={t('ui.titlebar.minimize')}
         >
@@ -948,7 +238,7 @@ export function TitleBar() {
         <button
           type="button"
           className={styles.windowBtn}
-          onClick={() => void win.toggleMaximize()}
+          onClick={() => void getCurrentWindow().toggleMaximize()}
           title={t('ui.titlebar.maximize')}
           aria-label={t('ui.titlebar.maximize')}
         >

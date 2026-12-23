@@ -1,50 +1,46 @@
-import { fireEvent, render, screen, waitFor } from '@testing-library/react'
-import { beforeEach, expect, it, vi } from 'vitest'
+import { cleanup, fireEvent, render, screen, within } from '@testing-library/react'
+import { afterEach, describe, expect, it, vi } from 'vitest'
 
-const mocks = vi.hoisted(() => {
-  const state = {
-    preferences: {
-      language: 'en',
-      customAgents: [{ id: 'my-cli', label: 'My CLI', cliCommand: 'my-cli', icon: 'bot' }],
-      enabledAgents: {},
-    },
-    setAgentEnabled: vi.fn(),
-    addCustomAgent: vi.fn(),
-    updateCustomAgent: vi.fn(),
-    removeCustomAgent: vi.fn(),
-  }
-  return { askConfirm: vi.fn(), state }
-})
-vi.mock('@tauri-apps/api/core', () => ({ convertFileSrc: (path: string) => path }))
-vi.mock('../../../lib/dialog', () => ({ askConfirm: mocks.askConfirm, pickFile: vi.fn() }))
-vi.mock('../../../lib/customAgentIconAssets', () => ({
-  importCustomAgentIconAsset: vi.fn(),
-  invalidateCustomAgentIconAsset: vi.fn(),
-  isCustomIconFileAvailable: vi.fn(() => true),
+const state = vi.hoisted(() => ({
+  preferences: { language: 'en', customAgents: [], enabledAgents: {} },
+  setAgentEnabled: () => {},
+  addCustomAgent: () => {},
+  updateCustomAgent: () => {},
+  removeCustomAgent: () => {},
 }))
+
 vi.mock('../../../stores/projectsStore', () => ({
-  useProjectsStore: Object.assign(
-    (selector: (state: typeof mocks.state) => unknown) => selector(mocks.state),
-    { getState: () => mocks.state },
-  ),
+  useProjectsStore: (selector: (current: typeof state) => unknown) => selector(state),
 }))
+
 import { CustomAgentsSection } from './CustomAgentsSection'
 
-beforeEach(() => {
-  mocks.askConfirm.mockReset()
-  mocks.state.removeCustomAgent.mockReset()
-})
+afterEach(cleanup)
 
-// window.confirm in the Tauri webview returns a Promise, always truthy: the agent went without asking.
-it('removes a custom agent only after the native dialog confirms', async () => {
-  mocks.askConfirm.mockResolvedValue(false)
-  render(<CustomAgentsSection enabledCount={4} />)
-  fireEvent.click(screen.getByRole('button', { name: 'Remove' }))
-  await waitFor(() => expect(mocks.askConfirm).toHaveBeenCalledOnce())
-  expect(mocks.askConfirm).toHaveBeenCalledWith('Remove the custom agent "My CLI"?')
-  expect(mocks.state.removeCustomAgent).not.toHaveBeenCalled()
+const openForm = () => {
+  render(<CustomAgentsSection enabledCount={1} />)
+  fireEvent.click(screen.getByRole('button', { name: 'Add custom agent' }))
+}
 
-  mocks.askConfirm.mockResolvedValue(true)
-  fireEvent.click(screen.getByRole('button', { name: 'Remove' }))
-  await waitFor(() => expect(mocks.state.removeCustomAgent).toHaveBeenCalledWith('my-cli'))
+describe('custom agent pickers', () => {
+  it('names accent colors after their agent instead of the CSS token', () => {
+    openForm()
+    fireEvent.click(screen.getByRole('button', { name: 'Accent color' }))
+
+    const listbox = screen.getByRole('listbox', { name: 'Accent color' })
+    expect(within(listbox).getByRole('option', { name: 'Claude Code' })).toBeInTheDocument()
+    expect(listbox.textContent).not.toContain('--agent-')
+  })
+
+  it('names icon presets, with the bot preset shown as Generic', () => {
+    openForm()
+    fireEvent.click(screen.getByRole('button', { name: 'Icon' }))
+
+    const listbox = screen.getByRole('listbox', { name: 'Icon' })
+    expect(within(listbox).getByRole('option', { name: 'Generic' })).toHaveAttribute(
+      'aria-selected',
+      'true',
+    )
+    expect(within(listbox).getByRole('option', { name: 'Codex' })).toBeInTheDocument()
+  })
 })

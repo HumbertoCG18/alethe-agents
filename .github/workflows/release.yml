@@ -6,9 +6,10 @@ on:
   # `npm run release:publish` (gh workflow run) or Actions -> Release -> Run workflow.
   workflow_dispatch:
 
-# The version is read from tauri.conf.json inside the jobs, so it cannot key the group; one
-# release at a time is the safe superset. A running release is never cancelled, which would leave
-# its draft behind; GitHub keeps one queued run and replaces it with a newer one.
+# One release run at a time. Every run works on the draft named after the version in
+# tauri.conf.json, and a failed run deletes that draft, so two runs side by side could delete
+# a draft the other one is still uploading to. A second dispatch waits instead of cancelling
+# the first, which may already be uploading installers.
 concurrency:
   group: release
   cancel-in-progress: false
@@ -32,12 +33,6 @@ jobs:
           - platform: ubuntu-22.04
             label: Linux x64
             args: ''
-          - platform: macos-latest
-            label: macOS Apple Silicon
-            args: '--target aarch64-apple-darwin'
-          - platform: macos-latest
-            label: macOS Intel
-            args: '--target x86_64-apple-darwin'
 
     runs-on: ${{ matrix.platform }}
 
@@ -48,21 +43,17 @@ jobs:
         if: matrix.platform == 'ubuntu-22.04'
         run: |
           sudo apt-get update
-          # libasound2-dev is ALSA: `cpal` (on-device voice dictation) links against it
-          # through alsa-sys, and without it the Linux build panics in its build script.
-          sudo apt-get install -y libwebkit2gtk-4.1-dev libappindicator3-dev librsvg2-dev patchelf libasound2-dev
+          sudo apt-get install -y libwebkit2gtk-4.1-dev libappindicator3-dev librsvg2-dev patchelf
 
       - name: Setup Node.js
         uses: actions/setup-node@v5
         with:
-          node-version: lts/*
+          node-version: 24
           cache: npm
           cache-dependency-path: package-lock.json
 
       - name: Install Rust
         uses: dtolnay/rust-toolchain@stable
-        with:
-          targets: ${{ matrix.platform == 'macos-latest' && 'aarch64-apple-darwin,x86_64-apple-darwin' || '' }}
 
       - name: Rust cache
         uses: swatinem/rust-cache@v2
@@ -109,7 +100,7 @@ jobs:
           releaseName: 'Alethe v__VERSION__'
           # Placeholder only. The release-notes job below replaces it with
           # docs/releases/<tag>.md once every platform has finished uploading.
-          releaseBody: 'Free desktop build of Alethe for Windows, macOS and Linux. Local app is free; cloud/sync services may be offered separately.'
+          releaseBody: 'Free desktop build of Alethe for Windows and Linux. Local app is free; cloud/sync services may be offered separately.'
           # Promoted to a real release at the end of fix-updater-target, once every check ran.
           releaseDraft: true
           prerelease: false
@@ -160,7 +151,7 @@ jobs:
   # `-msi` / `-nsis` keys, which stay published.
   fix-updater-target:
     name: Point windows-x86_64 at NSIS
-    needs: [build, release-notes]
+    needs: build
     runs-on: ubuntu-latest
     permissions:
       contents: write
@@ -216,7 +207,7 @@ jobs:
 
           node <<'NODE'
           const manifest = JSON.parse(require('fs').readFileSync('check.json', 'utf8'))
-          const required = ['windows-x86_64', 'darwin-x86_64', 'darwin-aarch64', 'linux-x86_64']
+          const required = ['windows-x86_64', 'linux-x86_64']
           const missing = required.filter((key) => !manifest.platforms[key])
           const unsigned = Object.entries(manifest.platforms)
             .filter(([, value]) => !value.signature)
@@ -240,14 +231,29 @@ jobs:
           console.log('\nManifest OK')
           NODE
 
-      # Everything above ran against a draft. Promoting it here is what makes the installers
-      # downloadable and what lets the updater see the release, so it must stay last: any
-      # earlier step failing leaves the draft unpublished instead of shipping a broken build.
-      - name: Publish the release
+  # Everything above ran against a draft. Promoting it is what makes the installers downloadable
+  # and what lets the updater see the release, so it waits for both jobs that edit the draft:
+  # if either fails, the draft stays unpublished instead of shipping a broken manifest or the
+  # placeholder notes.
+  publish:
+    name: Publish the release
+    needs: [release-notes, fix-updater-target]
+    runs-on: ubuntu-latest
+    permissions:
+      contents: write
+    steps:
+      - uses: actions/checkout@v5
+
+      - name: Publish the draft
         env:
           GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
         run: |
           set -euo pipefail
+          VERSION="v$(node -p "require('./src-tauri/tauri.conf.json').version")"
+          if [ "$(gh release view "$VERSION" --repo "$GITHUB_REPOSITORY" --json isDraft --jq '.isDraft')" != "true" ]; then
+            echo "$VERSION is not a draft release — refusing to touch it" >&2
+            exit 1
+          fi
           gh release edit "$VERSION" --repo "$GITHUB_REPOSITORY" --draft=false
           echo "Published: $VERSION"
 
@@ -255,7 +261,7 @@ jobs:
   # cleans it up — the next run would then be working around state left by the failed one.
   discard-failed-draft:
     name: Discard the draft of a failed run
-    needs: [build, release-notes, fix-updater-target]
+    needs: [build, release-notes, fix-updater-target, publish]
     if: failure()
     runs-on: ubuntu-latest
     permissions:

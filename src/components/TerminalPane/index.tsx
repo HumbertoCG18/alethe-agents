@@ -1,59 +1,30 @@
 import { useDraggable, useDroppable } from '@dnd-kit/core'
 import { confirm } from '@tauri-apps/plugin-dialog'
-import {
-  ArrowRightLeft,
-  Clock,
-  GripVertical,
-  Maximize2,
-  Minimize2,
-  Network,
-  PanelLeftClose,
-  PanelLeftOpen,
-  Pin,
-  PinOff,
-  RefreshCw,
-  Trash2,
-  X,
-} from 'lucide-react'
+import { GripVertical, X } from 'lucide-react'
 import { memo, useEffect, useMemo, useRef, useState } from 'react'
 
-import { relaunchAgentPty } from '../../lib/agentRelaunch'
-import { campaignTabTitle } from '../../lib/campaigns'
-import { graphifyRepoOf } from '../../lib/claudeMcpConfigs'
-import { askConfirm } from '../../lib/dialog'
-import { buildGhosttyCommand } from '../../lib/ghosttyCommand'
+import { plannerIdsOf, usePlannerJobs } from '../../hooks/usePlannerJobs'
+import { restartAgentTab } from '../../lib/agents/agentTabRestart'
 import { useT } from '../../lib/i18n'
-import { startOrchestrationOn } from '../../lib/orchestrationOnTerminal'
-import { shouldUseNativeBackend } from '../../lib/platform'
-import {
-  conversationFields,
-  getActiveSessions,
-  savedConversationIdFor,
-  saveSession,
-} from '../../lib/sessionResume'
-import {
-  completeAgentHandoff,
-  getPtyCwd,
-  openInVscode,
-  snapshotCodexSessions,
-} from '../../lib/tauri'
-import {
-  type AgentType,
-  isShellAgentType,
-  type SubTab,
-  type Terminal as TerminalEntry,
-  type Theme,
-} from '../../lib/types'
-import { useCampaignStepTitle } from '../../stores/campaignStepsStore'
+import { graphifyRepoOf } from '../../lib/mcp/claudeMcpConfigs'
+import { startOrchestrationOn } from '../../lib/orchestrator/orchestrationOnTerminal'
+import { completeAgentHandoff, getPtyCwd, openInVscode } from '../../lib/tauri'
+import { isShellAgentType, type SubTab, type Terminal as TerminalEntry } from '../../lib/types'
 import { useProjectsStore } from '../../stores/projectsStore'
-import { useSessionTitle } from '../../stores/sessionStore'
 import { useTerminalsStore } from '../../stores/terminalsStore'
 import { useUiStore } from '../../stores/uiStore'
-import { GhosttySurface } from '../GhosttySurface'
-import { AgentIcon, VSCodeIcon } from '../icons/AgentIcons'
+import { AgentIcon } from '../icons/AgentIcons'
+import { ContextMenu, type MenuItem } from '../ProjectSidebar/ContextMenu'
 import { SubTabsLane } from '../SubTabsLane'
 import { XTermView } from '../XTermView'
+import { unavailableCwdOf } from '../XTermView/launchFailure'
+import { DisabledOverlay } from './DisabledOverlay'
+import { ExitedOverlay } from './ExitedOverlay'
+import { notifyOpenInVscodeFailed } from './openInVscodeNotice'
 import styles from './TerminalPane.module.css'
+import { TerminalPaneActions } from './TerminalPaneActions'
+import { buildTerminalPaneMoreItems } from './terminalPaneMenu'
+import { useTerminalSessionTitle } from './useTerminalSessionTitle'
 import { WslBadge } from './WslBadge'
 
 export type TerminalPaneProps = {
@@ -119,6 +90,18 @@ export const TerminalPane = memo(function TerminalPane({
     }
   }, [focusReq, terminal.id])
 
+  // Flash pulse from a voice-driven focus: draw attention without stealing focus.
+  const focusFlash = useUiStore((s) => s.focusFlash)
+  useEffect(() => {
+    if (!focusFlash || focusFlash.terminalId !== terminal.id) return
+    const node = paneRef.current
+    if (!node) return
+    node.animate(
+      [{ boxShadow: '0 0 0 2px var(--accent)' }, { boxShadow: '0 0 0 12px transparent' }],
+      { duration: 700, easing: 'ease-out' },
+    )
+  }, [focusFlash, terminal.id])
+
   const setActiveTab = useProjectsStore((s) => s.setActiveTab)
   const closeSubTab = useProjectsStore((s) => s.closeSubTab)
   const setLaneVisible = useProjectsStore((s) => s.setLaneVisible)
@@ -128,7 +111,6 @@ export const TerminalPane = memo(function TerminalPane({
   const setSubTabPtyId = useProjectsStore((s) => s.setSubTabPtyId)
   const setSubTabSessionId = useProjectsStore((s) => s.setSubTabSessionId)
   const setSubTabInitialInput = useProjectsStore((s) => s.setSubTabInitialInput)
-  const setSubTabHandoff = useProjectsStore((s) => s.setSubTabHandoff)
   const setSubTabCompletionUnread = useProjectsStore((s) => s.setSubTabCompletionUnread)
   const deleteTerminalWithWorktreeCleanup = useProjectsStore(
     (s) => s.deleteTerminalWithWorktreeCleanup,
@@ -147,9 +129,6 @@ export const TerminalPane = memo(function TerminalPane({
   const terminalTheme = useProjectsStore(
     (s) => s.preferences.terminalTheme ?? s.preferences.uiTheme,
   )
-  // Native Ghostty rendering is opt-in and macOS-only; other platforms use xterm.js.
-  const nativeTerminalMacos = useProjectsStore((s) => s.preferences.nativeTerminalMacos ?? false)
-  const useNativeBackend = shouldUseNativeBackend(nativeTerminalMacos)
 
   // Repository to hand the Graphify MCP to when the project enables it (XTermView resolves the
   // config and bootstrap).
@@ -160,7 +139,7 @@ export const TerminalPane = memo(function TerminalPane({
     ),
   )
 
-  // sozinho (ver XTermView, gatilho condicionado a command === 'opencode').
+  // XTermView enables this watcher only for OpenCode.
   const gsdWatcherEnabled = useProjectsStore((s) => {
     const p = s.projects.find((p) => p.id === projectId)
     return Boolean(p?.gsdWatcherEnabled)
@@ -185,11 +164,13 @@ export const TerminalPane = memo(function TerminalPane({
   const showFloatingIdentity = Boolean(activeTab && (!isShell || topbarPinned))
   const showLeftFloating = showFloatingIdentity || (canDragPane && !isShell)
 
-  const ptyRuntime = useTerminalsStore((s) =>
-    activeTab?.ptyId ? (s.byPtyId[activeTab.ptyId] ?? null) : null,
+  const ptyExited = useTerminalsStore((s) => {
+    const runtime = activeTab?.ptyId ? s.byPtyId[activeTab.ptyId] : undefined
+    return runtime !== undefined && !runtime.alive
+  })
+  const ptyParked = useTerminalsStore((s) =>
+    activeTab?.ptyId ? s.byPtyId[activeTab.ptyId]?.parked === true : false,
   )
-  const ptyExited = ptyRuntime !== null && !ptyRuntime.alive
-  const ptyParked = ptyRuntime?.parked === true
   const canHandoff = activeTab?.type === 'claude' || activeTab?.type === 'codex'
   // A reading kept from before a failed refresh may predate a reset, so it cannot justify a switch.
   const handoffSuggested =
@@ -204,9 +185,7 @@ export const TerminalPane = memo(function TerminalPane({
       target = (await getPtyCwd(activeTab.ptyId).catch(() => null)) ?? ''
     }
     if (!target) return
-    await openInVscode(target).catch((err) => {
-      console.error('open vscode falhou', err)
-    })
+    await openInVscode(target).catch(notifyOpenInVscodeFailed)
   }
 
   // Whether this terminal already has its orchestration board next to it.
@@ -236,14 +215,10 @@ export const TerminalPane = memo(function TerminalPane({
           }),
         restart: onRestart,
       })
-      if (outcome === 'failed' || outcome === 'unconfirmed') {
+      if (outcome === 'failed') {
         pushToast({
           title: t('ui.terminal.orchestrationStartFailed'),
-          body: t(
-            outcome === 'failed'
-              ? 'ui.terminal.orchestrationStartFailedBody'
-              : 'ui.terminal.orchestrationRestartUnasked',
-          ),
+          body: t('ui.terminal.orchestrationStartFailedBody'),
         })
       }
     } finally {
@@ -261,48 +236,19 @@ export const TerminalPane = memo(function TerminalPane({
       requestPaneFocus(terminal.id)
       return true
     }
-    const ptyId = activeTab.ptyId
-    let restartCwd = (activeTab.cwd || terminal.cwd || '').trim()
-    if (!restartCwd) {
-      restartCwd = ((await getPtyCwd(ptyId).catch(() => null)) ?? '').trim()
-    }
-    const activeSessions = getActiveSessions()
-    const savedSession = activeSessions[activeTab.id] ?? activeSessions[ptyId] ?? null
-    let resumeSessionId =
-      activeTab.sessionId ?? savedConversationIdFor(savedSession, activeTab.type, restartCwd)
-
-    if (!resumeSessionId && activeTab.type === 'codex' && restartCwd) {
-      resumeSessionId = (await snapshotCodexSessions(restartCwd).catch(() => []))[0]?.id
-    }
-
     try {
-      const launch = await relaunchAgentPty({
-        ptyId,
-        agent: activeTab.type,
-        runtimeProfile: activeTab.runtimeProfile,
-        extraArgs: activeTab.extraArgs,
-        sessionId: resumeSessionId,
-        cwd: restartCwd,
+      await restartAgentTab({
+        projectId,
+        terminalId: terminal.id,
+        terminalCwd: terminal.cwd,
+        tab: activeTab,
         graphifyRepo,
       })
-      if (launch.sessionId && launch.sessionId !== activeTab.sessionId) {
-        setSubTabSessionId(projectId, terminal.id, activeTab.id, launch.sessionId)
-      }
-      if (launch.sessionId) {
-        saveSession(activeTab.id, {
-          sessionId: ptyId,
-          ...conversationFields(activeTab.type, launch.sessionId),
-          cwd: restartCwd,
-          agent: activeTab.type,
-          timestamp: Date.now(),
-        })
-      }
-      window.dispatchEvent(new CustomEvent('alethe:terminal-resize-request', { detail: { ptyId } }))
       requestPaneFocus(terminal.id)
       window.setTimeout(() => requestPaneFocus(terminal.id), 160)
       return true
     } catch (err) {
-      console.error('restart pty falhou', err)
+      console.error('restart pty failed', err)
       pushToast({ title: t('ui.terminal.restartFailed'), body: String(err) })
       return false
     }
@@ -321,8 +267,8 @@ export const TerminalPane = memo(function TerminalPane({
 
   const onDisable = () => setTerminalDisabled(projectId, terminal.id, !terminal.disabled)
 
-  const onDelete = async () => {
-    if (!(await askConfirm(t('ui.sidebar.confirmDeleteTerminal', { name: terminal.name })))) return
+  const onDelete = () => {
+    if (!window.confirm(t('ui.sidebar.confirmDeleteTerminal', { name: terminal.name }))) return
     const handoffIds = terminal.tabs.flatMap((tab) => (tab.handoff ? [tab.handoff.id] : []))
     void Promise.allSettled(handoffIds.map((id) => completeAgentHandoff(id))).then(() =>
       deleteTerminalWithWorktreeCleanup(projectId, terminal.id),
@@ -353,24 +299,51 @@ export const TerminalPane = memo(function TerminalPane({
   const cwd = activeTab?.cwd?.trim() || terminal.cwd?.trim() || ''
 
   const sessionTitleAgentType =
-    activeTab?.type === 'claude' ? 'claude' : activeTab?.type === 'codex' ? 'codex' : null
+    activeTab?.type === 'claude' || activeTab?.type === 'codex' ? activeTab.type : null
   const sessionTitleId = sessionTitleAgentType ? activeTab?.sessionId : undefined
 
-  const sessionTitle = useSessionTitle(
-    sessionTitleAgentType && sessionTitleId && cwd
-      ? { provider: sessionTitleAgentType, cwd, sessionId: sessionTitleId }
-      : null,
-  )
+  const sessionTitle = useTerminalSessionTitle(sessionTitleAgentType, sessionTitleId, cwd)
 
   const hasCustomTabName = Boolean(activeTab && activeTab.name !== activeTab.type)
-  const steps = useCampaignStepTitle(projectId, activeTab?.campaignId)
-  const chatTitle = hasCustomTabName ? (activeTab?.name ?? null) : sessionTitle
   const displayName = activeTab
-    ? (campaignTabTitle(activeTab, chatTitle, steps) ?? chatTitle ?? activeTab.name)
+    ? hasCustomTabName
+      ? activeTab.name
+      : (sessionTitle ?? activeTab.name)
     : terminal.name
 
   const setSubTabName = useProjectsStore((s) => s.setSubTabName)
   const [isRenaming, setIsRenaming] = useState(false)
+  const [moreMenu, setMoreMenu] = useState<{ x: number; y: number } | null>(null)
+  const plannerIds = useMemo(() => plannerIdsOf(terminal), [terminal])
+  const plannerActivity = usePlannerJobs(plannerIds)
+  const openHandoff = () =>
+    openModal('handoff', {
+      projectId,
+      terminalId: terminal.id,
+      agent: activeTab?.type,
+      sourceSessionId: activeTab?.sessionId,
+    })
+  const moreItems = (): MenuItem[] =>
+    buildTerminalPaneMoreItems({
+      t,
+      projectId,
+      terminal,
+      activeTab,
+      openModal,
+      canHandoff,
+      handoffSuggested,
+      openHandoff,
+      orchestrated,
+      orchestrationPending,
+      onOpenOrchestration,
+      openVscode,
+      ptyParked,
+      onRestart,
+      topbarPinned,
+      onToggleTopbarPinned,
+      effectiveLaneVisible,
+      onToggleLane,
+    })
   const [renameDraft, setRenameDraft] = useState('')
   const renameInputRef = useRef<HTMLInputElement | null>(null)
 
@@ -492,151 +465,33 @@ export const TerminalPane = memo(function TerminalPane({
         ) : null}
 
         {!preview ? (
-          <div className={styles.headRight}>
-            <div className={styles.actions}>
-              {canDragPane && isShell && !topbarPinned && !effectiveLaneVisible ? (
-                <button
-                  type="button"
-                  className={`${styles.action} ${styles.gripBtn}`}
-                  {...draggable.attributes}
-                  {...draggable.listeners}
-                  title={t('ui.terminal.dragToReorder')}
-                  aria-label={t('ui.terminal.dragToReorder')}
-                >
-                  <GripVertical size={12} />
-                </button>
-              ) : null}
-              <button
-                type="button"
-                className={`${styles.action} ${topbarPinned ? styles.actionActive : ''}`}
-                onClick={onToggleTopbarPinned}
-                title={topbarPinned ? t('ui.terminal.unpinTopbar') : t('ui.terminal.pinTopbar')}
-                aria-label={
-                  topbarPinned ? t('ui.terminal.unpinTopbar') : t('ui.terminal.pinTopbar')
-                }
-                aria-pressed={topbarPinned}
-              >
-                {topbarPinned ? <PinOff size={12} /> : <Pin size={12} />}
-              </button>
-              <button
-                type="button"
-                className={styles.action}
-                onClick={onToggleLane}
-                title={
-                  effectiveLaneVisible
-                    ? t('ui.terminal.hideTabsLane')
-                    : t('ui.terminal.showTabsLane')
-                }
-                aria-label={t('ui.terminal.toggleLane')}
-                aria-pressed={effectiveLaneVisible}
-                disabled={terminal.tabs.length > 1}
-              >
-                {effectiveLaneVisible ? <PanelLeftClose size={12} /> : <PanelLeftOpen size={12} />}
-              </button>
-              {activeTab && !isShellAgentType(activeTab.type) ? (
-                <button
-                  type="button"
-                  className={styles.action}
-                  onClick={() =>
-                    openModal('recentChats', {
-                      projectId,
-                      terminalId: terminal.id,
-                      agent: activeTab.type,
-                    })
-                  }
-                  title={t('ui.terminal.recentChats')}
-                  aria-label={t('ui.terminal.recentChats')}
-                >
-                  <Clock size={12} />
-                </button>
-              ) : null}
-              {canHandoff ? (
-                <button
-                  type="button"
-                  className={`${styles.action} ${handoffSuggested ? styles.handoffSuggested : ''}`}
-                  onClick={() =>
-                    openModal('handoff', {
-                      projectId,
-                      terminalId: terminal.id,
-                      agent: activeTab?.type,
-                      sourceSessionId: activeTab?.sessionId,
-                    })
-                  }
-                  title={
-                    handoffSuggested ? t('ui.terminal.handoffSuggested') : t('ui.terminal.handoff')
-                  }
-                  aria-label={t('ui.terminal.handoff')}
-                >
-                  <ArrowRightLeft size={12} />
-                </button>
-              ) : null}
-              <button
-                type="button"
-                className={styles.action}
-                onClick={() => void openVscode()}
-                title={t('ui.terminal.openInVscode')}
-                aria-label={t('ui.terminal.openInVscode')}
-                disabled={!activeTab}
-              >
-                <VSCodeIcon size={12} />
-              </button>
-              <button
-                type="button"
-                className={styles.action}
-                onClick={() => setFocusedTerminal(isFocusMode ? null : terminal.id)}
-                title={
-                  isFocusMode
-                    ? t('ui.terminal.exitFocusModeEsc')
-                    : t('ui.terminal.focusModeFullscreen')
-                }
-                aria-label={
-                  isFocusMode ? t('ui.terminal.exitFocusMode') : t('ui.terminal.focusMode')
-                }
-              >
-                {isFocusMode ? <Minimize2 size={12} /> : <Maximize2 size={12} />}
-              </button>
-              {/* A read-only viewer or a handoff tab is not a conversation to plan from. */}
-              {activeTab?.type === 'claude' &&
-              activeTab.ptyId &&
-              !orchestrated &&
-              !terminal.gsdSyncViewer &&
-              !activeTab.handoff ? (
-                <button
-                  type="button"
-                  className={styles.action}
-                  onClick={() => void onOpenOrchestration()}
-                  title={t('ui.terminal.openOrchestration')}
-                  aria-label={t('ui.terminal.openOrchestration')}
-                  disabled={terminal.disabled || orchestrationPending}
-                >
-                  <Network size={12} />
-                </button>
-              ) : null}
-              {activeTab?.ptyId ? (
-                <button
-                  type="button"
-                  className={styles.action}
-                  onClick={() => void onRestart()}
-                  title={ptyParked ? t('ui.terminal.resume') : t('ui.terminal.restart')}
-                  aria-label={ptyParked ? t('ui.terminal.resume') : t('ui.terminal.restart')}
-                  disabled={terminal.disabled}
-                >
-                  <RefreshCw size={12} />
-                </button>
-              ) : null}
-              <button
-                type="button"
-                className={`${styles.action} ${styles.danger}`}
-                onClick={onDelete}
-                title={t('ui.sidebar.deleteTerminal')}
-                aria-label={t('ui.sidebar.deleteTerminal')}
-              >
-                <Trash2 size={12} />
-              </button>
-            </div>
-          </div>
+          <TerminalPaneActions
+            projectId={projectId}
+            terminal={terminal}
+            canDragPane={canDragPane}
+            isShell={isShell}
+            topbarPinned={topbarPinned}
+            effectiveLaneVisible={effectiveLaneVisible}
+            draggable={draggable}
+            plannerActivity={plannerActivity}
+            plannerIds={plannerIds}
+            handoffSuggested={handoffSuggested}
+            openHandoff={openHandoff}
+            isFocusMode={isFocusMode}
+            moreMenu={moreMenu}
+            setMoreMenu={setMoreMenu}
+            onDelete={onDelete}
+          />
         ) : null}
       </header>
+      {moreMenu ? (
+        <ContextMenu
+          x={moreMenu.x}
+          y={moreMenu.y}
+          items={moreItems()}
+          onClose={() => setMoreMenu(null)}
+        />
+      ) : null}
 
       <div className={styles.body}>
         {effectiveLaneVisible && !preview ? (
@@ -674,89 +529,53 @@ export const TerminalPane = memo(function TerminalPane({
             />
           ) : activeTab ? (
             <>
-              {useNativeBackend && !activeTab.handoff ? (
-                <GhosttySurface
-                  key={`${activeTab.id}:${resumeNonce}`}
-                  surfaceId={activeTab.id}
-                  cwd={activeTab.cwd?.trim() || terminal.cwd?.trim() || undefined}
-                  command={buildGhosttyCommand(activeTab.type, activeTab.extraArgs)}
-                  onSpawned={(id) => {
-                    setResumePending(false)
-                    if (activeTab.ptyId !== id) {
-                      setSubTabPtyId(projectId, terminal.id, activeTab.id, id)
-                    }
-                  }}
-                />
-              ) : (
-                <XTermView
-                  key={`${activeTab.id}:${resumeNonce}`}
-                  projectId={projectId}
-                  ptyId={activeTab.ptyId ?? activeTab.id}
-                  sessionKey={activeTab.id}
-                  command={activeTab.type === 'shell' ? null : activeTab.type}
-                  cwd={activeTab.cwd || null}
-                  extraArgs={runtimeExtraArgs}
-                  initialInput={activeTab.initialInput}
-                  env={activeTab.env}
-                  runtimeProfile={activeTab.runtimeProfile}
-                  useRouter9={activeTab.useRouter9}
-                  sessionId={activeTab.sessionId}
-                  graphifyRepo={graphifyRepo}
-                  gsdWatcherEnabled={gsdWatcherEnabled}
-                  trustSessionId={terminal.gsdSyncViewer}
-                  readOnly={terminal.gsdSyncViewer}
-                  terminalTheme={terminalTheme}
-                  onSpawned={(id) => {
-                    setResumePending(false)
-                    if (activeTab.ptyId !== id) {
-                      setSubTabPtyId(projectId, terminal.id, activeTab.id, id)
-                    }
-                  }}
-                  onSessionId={(sessionId) => {
-                    if (activeTab.sessionId !== sessionId) {
-                      setSubTabSessionId(projectId, terminal.id, activeTab.id, sessionId)
-                    }
-                  }}
-                  onInitialInputSent={() =>
-                    setSubTabInitialInput(projectId, terminal.id, activeTab.id, undefined)
+              <XTermView
+                key={`${activeTab.id}:${resumeNonce}`}
+                projectId={projectId}
+                ptyId={activeTab.ptyId ?? activeTab.id}
+                sessionKey={activeTab.id}
+                command={activeTab.type === 'shell' ? null : activeTab.type}
+                cwd={activeTab.cwd || null}
+                extraArgs={runtimeExtraArgs}
+                runAsAdmin={activeTab.type === 'shell' && activeTab.runAsAdmin}
+                initialInput={activeTab.initialInput}
+                runtimeProfile={activeTab.runtimeProfile}
+                useRouter9={activeTab.useRouter9}
+                sessionId={activeTab.sessionId}
+                graphifyRepo={graphifyRepo}
+                gsdWatcherEnabled={gsdWatcherEnabled}
+                trustSessionId={terminal.gsdSyncViewer}
+                readOnly={terminal.gsdSyncViewer}
+                terminalTheme={terminalTheme}
+                onSpawned={(id) => {
+                  setResumePending(false)
+                  if (activeTab.ptyId !== id) {
+                    setSubTabPtyId(projectId, terminal.id, activeTab.id, id)
                   }
-                  onLaunchError={(error) => {
-                    if (!resumePending || !activeTab.ptyId) return
-                    setResumePending(false)
-                    useTerminalsStore.getState().markSuspended(activeTab.ptyId)
-                    pushToast({ title: t('ui.terminal.resumeFailed'), body: String(error) })
-                  }}
-                  onAgentComplete={() => {
-                    setSubTabCompletionUnread(projectId, terminal.id, activeTab.id, true)
-                    if (!activeTab.handoff) return
-                    void completeAgentHandoff(activeTab.handoff.id)
-                      .then(() => setSubTabHandoff(projectId, terminal.id, activeTab.id, undefined))
-                      .catch((cause) =>
-                        console.warn('[handoff] could not clean the completed packet:', cause),
-                      )
-                  }}
+                }}
+                onSessionId={(sessionId) => {
+                  setSubTabSessionId(projectId, terminal.id, activeTab.id, sessionId)
+                }}
+                onInitialInputSent={() =>
+                  setSubTabInitialInput(projectId, terminal.id, activeTab.id, undefined)
+                }
+                onLaunchError={(error) => {
+                  if (!resumePending || !activeTab.ptyId) return
+                  setResumePending(false)
+                  useTerminalsStore.getState().markSuspended(activeTab.ptyId)
+                  if (unavailableCwdOf(error) !== null) return
+                  pushToast({ title: t('ui.terminal.resumeFailed'), body: String(error) })
+                }}
+                onAgentComplete={() =>
+                  setSubTabCompletionUnread(projectId, terminal.id, activeTab.id, true)
+                }
+              />
+              {ptyExited ? (
+                <ExitedOverlay
+                  ptyParked={ptyParked}
+                  resumePending={resumePending}
+                  onRestart={onRestart}
                 />
-              )}
-              {ptyExited && !useNativeBackend ? (
-                <div className={styles.exitedOverlay}>
-                  <RefreshCw size={24} style={{ opacity: 0.5 }} />
-                  {!ptyParked ? (
-                    <span className={styles.exitedLabel}>{t('ui.terminal.processEnded')}</span>
-                  ) : null}
-                  <button
-                    type="button"
-                    className={styles.restartBtn}
-                    onClick={() => void onRestart()}
-                    disabled={resumePending}
-                    aria-busy={resumePending}
-                  >
-                    {resumePending
-                      ? t('ui.terminal.resuming')
-                      : ptyParked
-                        ? t('ui.terminal.resume')
-                        : t('ui.terminal.restart')}
-                  </button>
-                </div>
               ) : null}
             </>
           ) : (
@@ -770,31 +589,3 @@ export const TerminalPane = memo(function TerminalPane({
     </div>
   )
 })
-
-function DisabledOverlay({
-  terminalName,
-  cwd,
-  agentType,
-  terminalTheme,
-  onReactivate,
-}: {
-  terminalName: string
-  cwd: string
-  agentType: AgentType
-  terminalTheme: Theme
-  onReactivate: () => void
-}) {
-  const t = useT()
-  return (
-    <div className={styles.disabledOverlay}>
-      <div className={styles.disabledIcon}>
-        <AgentIcon type={agentType} size={56} theme={terminalTheme} />
-      </div>
-      <div className={styles.disabledName}>{terminalName}</div>
-      {cwd ? <div className={styles.disabledCwd}>{cwd}</div> : null}
-      <button type="button" className={styles.reactivateBtn} onClick={onReactivate}>
-        {t('ui.sidebar.reactivate')}
-      </button>
-    </div>
-  )
-}

@@ -1,0 +1,138 @@
+.stack {
+  display: flex;
+  flex-direction: column;
+  gap: 14px;
+  min-width: 0;
+}
+
+.group {
+  display: flex;
+  flex-direction: column;
+  min-width: 0;
+  border: 1px solid var(--border-soft);
+  border-radius: var(--radius-md);
+  background: var(--bg-sunken);
+}
+
+.select {
+  flex: 0 1 220px;
+  width: 220px;
+  max-width: 100%;
+}
+
+.number {
+  width: 96px;
+  text-align: right;
+}
+
+.unit {
+  color: var(--fg-muted);
+  font-size: 12px;
+}
+
+.presets {
+  display: grid;
+  gap: 8px;
+  margin-bottom: 14px;
+  grid-template-columns: repeat(auto-fit, minmax(min(100%, 10rem), 1fr));
+  margin: 0;
+}
+
+.advancedToggle {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  padding: 4px 0;
+  background: none;
+  border: 0;
+  color: var(--fg-muted);
+  font-size: 12px;
+  font-weight: 500;
+  cursor: pointer;
+}
+
+.advancedToggle:hover {
+  color: var(--fg);
+}
+
+.rules {
+  composes: stack from './settingsLayout.module.css';
+}
+
+.rule {
+  composes: card from './settingsLayout.module.css';
+}
+
+.ruleHeader {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  flex-wrap: wrap;
+}
+
+.ruleHeaderSpacer {
+  flex: 1;
+}
+
+.ruleGroup {
+  composes: field from './settingsLayout.module.css';
+}
+
+.chipRow {
+  composes: actions from './settingsLayout.module.css';
+
+  flex-wrap: wrap;
+  justify-content: flex-start;
+}
+
+.chip {
+  padding: 4px 10px;
+  border: 1px solid var(--border-soft);
+  border-radius: 999px;
+  background: var(--panel);
+  color: var(--fg-muted);
+  font-size: 11.5px;
+  cursor: pointer;
+  transition:
+    border-color 100ms,
+    background 100ms,
+    color 100ms;
+}
+
+.chip:hover {
+  border-color: var(--border-strong);
+  color: var(--fg);
+}
+
+.chipActive {
+  border-color: var(--accent);
+  background: var(--accent-faint);
+  color: var(--fg);
+}
+
+.gate {
+  display: grid;
+  gap: 8px;
+  align-items: center;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+}
+
+.warning {
+  margin: 0;
+  font-size: 11px;
+  color: var(--status-waiting);
+  overflow-wrap: anywhere;
+}
+
+:global([data-visual-style='clean']) .chipActive {
+  border-color: var(--border-strong);
+  background: var(--clean-active-bg);
+}
+.gate > button {
+  justify-self: end;
+}
+.ruleHeader > div {
+  min-width: 0;
+  max-width: 100%;
+  flex: 1;
+}

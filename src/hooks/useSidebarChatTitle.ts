@@ -1,15 +1,121 @@
+import { useEffect, useState } from 'react'
+
+import { getClaudeSessionTitle, getCodexSessionTitle } from '../lib/tauri'
 import type { SubTab } from '../lib/types'
-import { useSessionTitle } from '../stores/sessionStore'
+
+type TitledAgent = 'claude' | 'codex'
+
+const CACHE_TTL_MS = 300_000
+// A titleless session is one Claude has not written a summary into yet, so the answer is expected
+// to change shortly — caching that "no" for the full TTL made every retry a cache hit and the first
+// real read land five minutes after the chat started.
+const MISS_TTL_MS = 2_000
+const FIRST_RETRY_MS = 3_000
+const MAX_RETRY_MS = 60_000
+const MAX_RETRIES = 8
+
+type TitleCacheEntry = {
+  loadedAt: number
+  title: string | null
+  pending?: Promise<string | null>
+}
+
+const titlesByKey = new Map<string, TitleCacheEntry>()
+
+function cacheKey(agent: TitledAgent, cwd: string, sessionId: string): string {
+  return `${agent}\0${cwd.trim().toLowerCase()}\0${sessionId}`
+}
+
+function requestTitle(agent: TitledAgent, cwd: string, sessionId: string) {
+  return agent === 'claude'
+    ? getClaudeSessionTitle(cwd, sessionId)
+    : getCodexSessionTitle(sessionId)
+}
+
+function compactTitle(value: string | null | undefined): string | null {
+  const title = value?.replace(/\s+/g, ' ').trim()
+  return title || null
+}
+
+async function loadTitle(
+  agent: TitledAgent,
+  cwd: string,
+  sessionId: string,
+): Promise<string | null> {
+  const key = cacheKey(agent, cwd, sessionId)
+  const cached = titlesByKey.get(key)
+  const now = Date.now()
+  if (cached?.pending) return cached.pending
+  const ttl = cached?.title ? CACHE_TTL_MS : MISS_TTL_MS
+  if (cached && now - cached.loadedAt < ttl) return cached.title
+
+  const pending = requestTitle(agent, cwd, sessionId)
+    .then((value) => {
+      const title = compactTitle(value)
+      titlesByKey.set(key, { loadedAt: Date.now(), title })
+      return title
+    })
+    .catch(() => {
+      const title = cached?.title ?? null
+      titlesByKey.set(key, { loadedAt: Date.now(), title })
+      return title
+    })
+
+  titlesByKey.set(key, {
+    loadedAt: cached?.loadedAt ?? 0,
+    title: cached?.title ?? null,
+    pending,
+  })
+  return pending
+}
 
 /**
- * A Claude row's conversation title, on one line. It comes from the session store, which follows
- * the session's transcript, so a title Claude writes later shows up without polling.
+ * Resolves the current Claude or Codex conversation title. Reads only the session file
+ * of this row and stops polling once a title exists — the previous version
+ * rescanned every JSONL of the project on a timer, per row.
  */
 export function useSidebarChatTitle(tab: SubTab | undefined): string | null {
-  const title = useSessionTitle(
-    tab?.type === 'claude' && tab.sessionId && tab.cwd
-      ? { provider: 'claude', cwd: tab.cwd, sessionId: tab.sessionId }
-      : null,
-  )
-  return title?.replace(/\s+/g, ' ').trim() || null
+  const [title, setTitle] = useState<string | null>(null)
+  const sessionId = tab?.sessionId
+  const cwd = tab?.cwd
+  const type = tab?.type
+
+  useEffect(() => {
+    setTitle(null)
+    const agent: TitledAgent | null =
+      type === 'claude' ? 'claude' : type === 'codex' ? 'codex' : null
+    if (!agent || !sessionId || (agent === 'claude' && !cwd)) return
+
+    let cancelled = false
+    let attempts = 0
+    let timer: number | undefined
+
+    const refresh = async () => {
+      attempts += 1
+      const next = await loadTitle(agent, cwd ?? '', sessionId)
+      if (cancelled) return
+      if (next) {
+        setTitle(next)
+        // Codex titles are the first prompt, so only Claude's rewritten summary needs following
+        if (agent === 'codex') return
+        // Claude keeps rewriting the summary as the conversation grows, so the row follows it at
+        // the cache cadence instead of freezing on the first title it ever saw.
+        attempts = 0
+        timer = window.setTimeout(() => void refresh(), CACHE_TTL_MS)
+        return
+      }
+      if (attempts < MAX_RETRIES) {
+        const delay = Math.min(FIRST_RETRY_MS * 2 ** (attempts - 1), MAX_RETRY_MS)
+        timer = window.setTimeout(() => void refresh(), delay)
+      }
+    }
+
+    void refresh()
+    return () => {
+      cancelled = true
+      if (timer !== undefined) window.clearTimeout(timer)
+    }
+  }, [cwd, sessionId, type])
+
+  return title
 }

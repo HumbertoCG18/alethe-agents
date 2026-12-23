@@ -8,15 +8,10 @@ const SESSION_KEY = 'alethe.remote.session'
 const FONT_SIZE_KEY = 'alethe.remote.fontSize'
 const CHAT_VIEW_KEY = 'alethe.remote.chatView'
 const DRAFTS_KEY = 'alethe.remote.drafts.v1'
-const ONBOARDING_KEY = 'alethe.remote.onboarding.v1'
 const TRANSCRIPT_POLL_MS = 1500
 const APPEARANCE_SYNC_MS = 10_000
 const WORKSPACE_SYNC_MS = 5_000
 const FONT_SIZE_MIN = 7
-// Auto-fit may go below the manual minimum: a desktop PTY is often 120+
-// columns, and on a ~380px phone that only fits around 5px. Overflowing
-// instead is what made the terminal pan sideways.
-const AUTO_FIT_FONT_MIN = 4
 const FONT_SIZE_MAX = 22
 const DEFAULT_PTY_SIZE = { cols: 80, rows: 24 }
 const MAX_SAVED_DRAFTS = 20
@@ -40,8 +35,6 @@ const icons = {
   search:
     '<svg viewBox="0 0 24 24" aria-hidden="true"><circle cx="11" cy="11" r="7"/><path d="m20 20-4-4"/></svg>',
   send: '<svg viewBox="0 0 24 24" aria-hidden="true"><path d="m22 2-7 20-4-9-9-4Z"/><path d="M22 2 11 13"/></svg>',
-  close:
-    '<svg viewBox="0 0 24 24" aria-hidden="true"><path d="M18 6 6 18"/><path d="m6 6 12 12"/></svg>',
   stop: '<svg viewBox="0 0 24 24" aria-hidden="true"><rect x="6" y="6" width="12" height="12" rx="2"/></svg>',
   terminal:
     '<svg viewBox="0 0 24 24" aria-hidden="true"><rect x="3" y="4" width="18" height="16" rx="2"/><path d="m7 9 3 3-3 3m6 0h4"/></svg>',
@@ -76,25 +69,7 @@ const agentIconAssets = {
 }
 const knownAgents = new Set(Object.keys(agentLetters))
 
-// Kept in localStorage (not sessionStorage) so closing the tab does not drop
-// a remembered device; the desktop decides how long the token stays valid.
-const readSavedSession = () => {
-  try {
-    return localStorage.getItem(SESSION_KEY) || sessionStorage.getItem(SESSION_KEY) || ''
-  } catch {
-    return ''
-  }
-}
-const writeSavedSession = (value) => {
-  try {
-    if (value) localStorage.setItem(SESSION_KEY, value)
-    else localStorage.removeItem(SESSION_KEY)
-    sessionStorage.removeItem(SESSION_KEY)
-  } catch {
-    // Storage blocked: the session lives only as long as this page.
-  }
-}
-let sessionToken = readSavedSession()
+let sessionToken = sessionStorage.getItem(SESSION_KEY) || ''
 let wsBase = null
 let readOnly = false
 let state = { groups: [], projects: [] }
@@ -142,7 +117,6 @@ function chatSession(ptyId = selected) {
         : '',
       sending: false,
       error: '',
-      photos: [],
       pending: [],
       waitingSince: 0,
       waitingForAssistantAfter: null,
@@ -162,10 +136,13 @@ let socket = null
 let socketAuthenticated = false
 let reconnectTimer = null
 let reconnectAttempt = 0
-// While the PIN form waits, reconnecting would only get `pin_required` again
-// and rebuild the form under the user's fingers; the unlock reloads the page.
-let awaitingPin = false
 let workspaceSyncing = false
+// Agents a paired device may start; the backend enforces the same list.
+const STARTABLE_AGENTS = ['claude', 'codex']
+const OPEN_AGENT_TIMEOUT_MS = 15_000
+let startingAgent = null
+let startAgentError = null
+let workers = []
 let connectionState = 'connecting'
 let currentFilter = ''
 const openProjects = new Set()
@@ -209,8 +186,6 @@ function agentName(agent) {
 }
 
 class SessionError extends Error {}
-/** A remembered device came back after a restart and must enter the PIN. */
-class PinRequiredError extends Error {}
 
 async function readError(response) {
   try {
@@ -226,7 +201,6 @@ async function api(path, options = {}) {
     headers: { ...(options.headers || {}), Authorization: `Bearer ${sessionToken}` },
   })
   if (response.status === 401) throw new SessionError(await readError(response))
-  if (response.status === 423) throw new PinRequiredError()
   if (!response.ok) throw new Error(await readError(response))
   return response.status === 204 ? null : response.json()
 }
@@ -243,13 +217,13 @@ async function pair() {
   if (!response.ok) throw new SessionError(await readError(response))
   const paired = await response.json()
   sessionToken = paired.sessionToken
-  writeSavedSession(sessionToken)
+  sessionStorage.setItem(SESSION_KEY, sessionToken)
   history.replaceState(null, '', location.pathname)
 }
 
 function dropSession() {
   sessionToken = ''
-  writeSavedSession('')
+  sessionStorage.removeItem(SESSION_KEY)
   if (reconnectTimer) window.clearTimeout(reconnectTimer)
   reconnectTimer = null
   if (socket) {
@@ -264,7 +238,7 @@ function reconnectDelay() {
 }
 
 function scheduleReconnect(immediate = false) {
-  if (!sessionToken || reconnectTimer || awaitingPin) return
+  if (!sessionToken || reconnectTimer) return
   const delay = immediate ? 0 : reconnectDelay()
   reconnectAttempt += 1
   reconnectTimer = window.setTimeout(() => {
@@ -277,8 +251,12 @@ async function refreshWorkspace() {
   if (!sessionToken || workspaceSyncing || document.visibilityState === 'hidden') return
   workspaceSyncing = true
   try {
-    const next = await api('/api/state')
+    const [next, board] = await Promise.all([
+      api('/api/state'),
+      api('/api/orchestration').catch(() => ({ jobs: [] })),
+    ])
     state = next
+    workers = board.jobs || []
     if (selected && !findChat(selected)) {
       selected = null
       renderHome()
@@ -419,7 +397,8 @@ function workspaceSections(filter) {
         )
       }),
     }))
-    .filter((project) => project.chats.length > 0)
+    // Without a search, projects with no shared chat still show so an agent can be started there.
+    .filter((project) => project.chats.length > 0 || (!query && !readOnly))
 
   if (!projects.length) {
     const hasChats = (state.projects || []).some((project) => (project.chats || []).length)
@@ -457,8 +436,69 @@ function projectBlockMarkup(project, forceOpen) {
       <span class="project-name">${escapeHtml(project.name)}</span>
       <span class="project-meta">${!isOpen ? `<span class="meta-text">${plural('home.chatCount', 'home.chatCountPlural', project.chats.length)}</span>` : ''}${collapsible ? `<span class="chevron">${icons.chevronRight}</span>` : ''}</span>
     </div>
-    <div class="terminal-list"${isOpen ? '' : ' hidden'}>${project.chats.map((chat) => terminalRowMarkup(chat)).join('')}</div>
+    <div class="terminal-list"${isOpen ? '' : ' hidden'}>${project.chats.map((chat) => terminalRowMarkup(chat)).join('')}${newAgentMarkup(project)}</div>
   </div>`
+}
+
+function newAgentMarkup(project) {
+  if (readOnly) return ''
+  const busy = startingAgent !== null
+  const buttons = STARTABLE_AGENTS.map((agent) => {
+    const label = agentName(agent)
+    const starting =
+      startingAgent !== null &&
+      startingAgent.projectId === project.id &&
+      startingAgent.agent === agent
+    return `<button class="new-agent-button" type="button" data-new-agent="${agent}" data-project="${escapeHtml(project.id)}"${busy ? ' disabled' : ''} aria-label="${escapeHtml(t('home.newAgent', { agent: label }))}">${icons.fontLarger}<span>${escapeHtml(starting ? t('home.startingAgent') : label)}</span></button>`
+  }).join('')
+  const error =
+    startAgentError !== null && startAgentError.projectId === project.id
+      ? `<p class="new-agent-error" role="alert">${escapeHtml(t('home.startAgentError', { message: startAgentError.message }))}</p>`
+      : ''
+  return `<div class="new-agent">${buttons}</div>${error}`
+}
+
+function projectPtyIds(projectId) {
+  const project = (state.projects || []).find((candidate) => candidate.id === projectId)
+  return new Set((project?.chats || []).map((chat) => chat.ptyId))
+}
+
+async function startAgent(projectId, agent) {
+  if (startingAgent) return
+  const known = projectPtyIds(projectId)
+  startingAgent = { projectId, agent }
+  startAgentError = null
+  renderWorkspaceList(currentFilter)
+  try {
+    await api('/api/open-agent', {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify({ projectId, agent }),
+    })
+    // The desktop creates the terminal; wait for it to appear in the shared workspace.
+    const deadline = Date.now() + OPEN_AGENT_TIMEOUT_MS
+    while (Date.now() < deadline) {
+      await new Promise((resolve) => window.setTimeout(resolve, 1000))
+      state = await api('/api/state')
+      const project = state.projects.find((candidate) => candidate.id === projectId)
+      const created = (project?.chats || []).find((chat) => !known.has(chat.ptyId))
+      if (created) {
+        startingAgent = null
+        openChat(created.ptyId)
+        return
+      }
+    }
+    throw new Error(t('home.startAgentTimeout'))
+  } catch (error) {
+    if (error instanceof SessionError) {
+      startingAgent = null
+      renderSessionLost(error.message)
+      return
+    }
+    startAgentError = { projectId, message: error.message }
+  }
+  startingAgent = null
+  renderWorkspaceList(currentFilter)
 }
 
 function terminalRowMarkup(chat) {
@@ -483,14 +523,65 @@ function terminalRowMarkup(chat) {
   </button>`
 }
 
+const WORKER_STATUS = {
+  running: 'working',
+  blocked: 'question',
+  queued: 'draft',
+}
+
+function workerStatusKey(worker) {
+  if (worker.needsApproval) return 'workers.needsApproval'
+  if (['running', 'blocked', 'queued', 'done', 'failed'].includes(worker.status))
+    return `workers.status.${worker.status}`
+  return 'workers.status.stopped'
+}
+
+function workerMeta(worker) {
+  const parts = []
+  if (typeof worker.seconds === 'number') parts.push(`${Math.round(worker.seconds / 60)} min`)
+  if (typeof worker.costUsd === 'number') parts.push(`US$ ${worker.costUsd.toFixed(2)}`)
+  return parts.join(' · ')
+}
+
+function workersMarkup(filter) {
+  if (!workers.length || filter.trim()) return ''
+  const rows = workers
+    .map((worker) => {
+      const status = worker.needsApproval ? 'question' : WORKER_STATUS[worker.status] || 'ended'
+      const hint = worker.needsApproval
+        ? `<span class="worker-summary">${t('workers.approveOnDesktop')}</span>`
+        : worker.summary
+          ? `<span class="worker-summary">${escapeHtml(worker.summary)}</span>`
+          : ''
+      return `<div class="worker-row">
+      <span class="terminal-lead">${agentIconMarkup(worker.agent)}</span>
+      <span class="worker-body"><span class="terminal-name">${escapeHtml(worker.task || agentName(worker.agent))}</span>${hint}<span class="worker-meta">${escapeHtml(workerMeta(worker))}</span></span>
+      <span class="terminal-status" data-status="${status}"><i aria-hidden="true"></i>${t(workerStatusKey(worker))}</span>
+    </div>`
+    })
+    .join('')
+  return `<section class="group-block">
+    <div class="group-tag"><span>${t('workers.title')}</span><span class="group-rule"></span></div>
+    <div class="group-body">${rows}</div>
+  </section>`
+}
+
 function renderWorkspaceList(filter) {
   currentFilter = filter
   const list = document.querySelector('#workspace-list')
   if (!list) return
-  list.innerHTML = workspaceSections(filter)
+  list.innerHTML = workersMarkup(filter) + workspaceSections(filter)
   list
     .querySelectorAll('[data-chat]')
     .forEach((button) => button.addEventListener('click', () => void openChat(button.dataset.chat)))
+  list
+    .querySelectorAll('[data-new-agent]')
+    .forEach((button) =>
+      button.addEventListener(
+        'click',
+        () => void startAgent(button.dataset.project, button.dataset.newAgent),
+      ),
+    )
   list.querySelectorAll('[data-toggle]').forEach((row) =>
     row.addEventListener('click', () => {
       const id = row.dataset.toggle
@@ -561,23 +652,10 @@ function terminalTheme() {
   return appearance.colorScheme === 'light' ? { ...base, ...LIGHT_ANSI } : base
 }
 
-let terminalResizeObserver = null
-
 function disposeTerminal() {
-  terminalResizeObserver?.disconnect()
-  terminalResizeObserver = null
   if (terminal) terminal.dispose()
   terminal = null
   pendingWrites = []
-}
-
-/** Paints every row again. xterm draws a write only once it has measured
- *  the cells; a scrollback that lands before that (font still loading, box
- *  not laid out yet) stays black until the next output, e.g. a keystroke. */
-function repaintTerminal() {
-  if (!terminal) return
-  terminal.refresh(0, terminal.rows - 1)
-  updateJumpButton()
 }
 
 function mountTerminal() {
@@ -614,16 +692,6 @@ function mountTerminal() {
   }
   applyTerminalFit()
   scheduleTerminalFit()
-  const viewport = document.querySelector('#terminal-viewport')
-  if (viewport && window.ResizeObserver) {
-    terminalResizeObserver = new ResizeObserver(() => scheduleTerminalFit())
-    terminalResizeObserver.observe(viewport)
-  }
-  document.fonts?.ready.then(() => {
-    if (terminal !== instance) return
-    applyTerminalFit()
-    repaintTerminal()
-  })
 }
 
 function cellMetrics() {
@@ -645,18 +713,15 @@ function applyTerminalFit() {
   const widthRatio = metrics ? metrics.width / terminal.options.fontSize : 0.6
   const heightRatio = metrics ? metrics.height / terminal.options.fontSize : 1.2
   if (autoFitFont) {
-    // Quarter-pixel steps: whole pixels left up to a column's worth of empty
-    // space on the right edge.
-    const target = Math.floor((available / (ptySize.cols * widthRatio)) * 4) / 4
-    fontSize = Math.min(FONT_SIZE_MAX, Math.max(AUTO_FIT_FONT_MIN, target))
+    const target = Math.floor(available / (ptySize.cols * widthRatio))
+    fontSize = Math.min(FONT_SIZE_MAX, Math.max(FONT_SIZE_MIN, target))
   }
-  viewport.classList.toggle('is-fitted', autoFitFont)
   if (!fontSize) fontSize = 12
   if (terminal.options.fontSize !== fontSize) terminal.options.fontSize = fontSize
   const visibleRows = Math.floor(availableHeight / (fontSize * heightRatio))
   const rows = Math.max(ptySize.rows, Math.min(visibleRows || ptySize.rows, 200))
   if (terminal.cols !== ptySize.cols || terminal.rows !== rows) terminal.resize(ptySize.cols, rows)
-  repaintTerminal()
+  updateJumpButton()
 }
 
 function scheduleTerminalFit() {
@@ -699,13 +764,9 @@ function resetTerminal(text) {
     pendingWrites = [content]
     return
   }
-  const instance = terminal
-  instance.reset()
-  instance.write(content, () => {
-    if (terminal !== instance) return
-    instance.scrollToBottom()
-    repaintTerminal()
-  })
+  terminal.reset()
+  terminal.write(content)
+  terminal.scrollToBottom()
 }
 
 function terminalIsAtBottom() {
@@ -936,7 +997,7 @@ function pendingMarkup() {
     .pending.filter((item) => !item.confirmed)
     .map(
       (item) =>
-        `<article class="msg msg-pending" data-role="user"><span class="msg-role">${t('role.user')} · ${t(item.sending ? 'chat.sending' : 'chat.sent')}</span>${item.photos?.length ? `<div class="msg-photos">${item.photos.map((url) => `<img src="${escapeHtml(url)}" alt="">`).join('')}</div>` : ''}${item.text ? `<div class="msg-body">${renderMarkdown(item.text)}</div>` : ''}</article>`,
+        `<article class="msg msg-pending" data-role="user"><span class="msg-role">${t('role.user')} · ${t(item.sending ? 'chat.sending' : 'chat.sent')}</span><div class="msg-body">${renderMarkdown(item.text)}</div></article>`,
     )
     .join('')
 }
@@ -1025,11 +1086,7 @@ async function loadTranscript(ptyId) {
     for (const pending of session.pending) {
       const matches = (data.messages || [])
         .map((message, index) => ({ ...message, index }))
-        .filter(
-          (message) =>
-            message.role === 'user' &&
-            withoutImageTags(message.text) === withoutImageTags(pending.text),
-        )
+        .filter((message) => message.role === 'user' && message.text.trim() === pending.text)
       const match = matches[pending.occurrence]
       if (match) {
         pending.confirmed = true
@@ -1267,29 +1324,10 @@ function composerMarkup() {
     ? t('chat.agentPlaceholder', { agent: agentName(findChat(selected)?.agent) })
     : t('chat.sendPlaceholder')
   return `<div class="composer-wrap"><form class="composer" id="composer">
-    <button class="attach-button" type="button" aria-label="${t('chat.attachPhoto')}"${canAttachPhoto() ? '' : ' hidden'}>${icons.fontLarger}</button><input class="sr-only" id="photo-input" type="file" accept="image/*" multiple tabindex="-1" aria-hidden="true">
-    <div class="composer-field"><div class="composer-photos" id="composer-photos">${composerPhotosMarkup()}</div><label class="sr-only" for="message">${escapeHtml(placeholder)}</label><textarea id="message" rows="1" autocomplete="off" aria-describedby="composer-error" placeholder="${escapeHtml(placeholder)}">${escapeHtml(chatSession().draft)}</textarea></div>
+    <label class="sr-only" for="message">${escapeHtml(placeholder)}</label><textarea id="message" rows="1" autocomplete="off" aria-describedby="composer-error composer-hint" placeholder="${escapeHtml(placeholder)}">${escapeHtml(chatSession().draft)}</textarea>
     <button class="send-button" type="submit" aria-label="${t('chat.send')}"><span class="send-icon">${icons.send}</span><span class="send-loader" aria-hidden="true"></span></button>
-    <p class="composer-error" id="composer-error" role="alert"></p>
+    <p class="composer-error" id="composer-error" role="alert"></p><p class="composer-hint" id="composer-hint">${t('chat.mobileHint')}</p>
   </form></div>`
-}
-
-function composerPhotosMarkup(session = chatSession()) {
-  return session.photos
-    .map(
-      (photo, index) =>
-        `<figure class="composer-photo${photo.uploading ? ' is-uploading' : ''}"><img src="${escapeHtml(photo.url)}" alt=""><button type="button" data-remove-photo="${index}" aria-label="${t('chat.removePhoto')}">${icons.close}</button>${photo.uploading ? '<span class="send-loader" aria-hidden="true"></span>' : ''}</figure>`,
-    )
-    .join('')
-}
-
-/** Claude Code and Codex put `[Image #N]` in the stored prompt, which the
- *  phone never typed; drop it so a sent message still finds its echo. */
-function withoutImageTags(text) {
-  return String(text || '')
-    .replace(/\[image[^\]]*\]/gi, '')
-    .replace(/\s+/g, ' ')
-    .trim()
 }
 
 function viewSwitchMarkup() {
@@ -1416,101 +1454,20 @@ function updateComposer() {
   input.readOnly = session.sending || session.ended
   // With an empty box the button doubles as "send now" for a message Claude
   // Code queued while busy (its ctrl+x ctrl+s, which a phone cannot type).
-  const hasPhotos = session.photos.length > 0
-  const sendNow = !input.value.trim() && !hasPhotos && canSendNow()
+  const sendNow = !input.value.trim() && canSendNow()
   button.disabled =
     session.sending ||
     session.ended ||
     connectionState !== 'live' ||
-    session.photos.some((photo) => photo.uploading) ||
-    (!input.value.trim() && !hasPhotos && !sendNow) ||
+    (!input.value.trim() && !sendNow) ||
     (chatView === 'messages' && supportsMessages() && !transcript && !sendNow)
   button.classList.toggle('is-loading', session.sending)
   button.setAttribute('aria-label', t(session.sending ? 'chat.sending' : 'chat.send'))
-  const attach = form.querySelector('.attach-button')
-  if (attach)
-    attach.disabled =
-      session.sending ||
-      session.ended ||
-      connectionState !== 'live' ||
-      session.photos.length >= MAX_PHOTOS
-  const photos = form.querySelector('#composer-photos')
-  const photosKey = session.photos.map((photo) => `${photo.url}:${photo.uploading}`).join('|')
-  if (photos && photos.dataset.key !== photosKey) {
-    photos.dataset.key = photosKey
-    photos.innerHTML = composerPhotosMarkup(session)
-  }
   form.setAttribute('aria-busy', String(session.sending))
-  // The Terminal view has no feedback line, so its "tap again" hint goes here.
-  const armed = chatView === 'terminal' && session.controlNotice === 'chat.sendNowArmed'
-  const notice = form.querySelector('#composer-error')
-  notice.textContent = session.error || (armed ? t('chat.sendNowArmed') : '')
-  notice.classList.toggle('is-hint', !session.error && armed)
+  form.querySelector('#composer-error').textContent = session.error
 }
 
 const SEND_NOW_DOUBLE_TAP_MS = 2_000
-const PHOTO_MAX_EDGE = 1600
-const PHOTO_QUALITY = 0.85
-const PHOTO_MAX_BYTES = 4 * 1024 * 1024
-const MAX_PHOTOS = 6
-
-function canAttachPhoto(ptyId = selected) {
-  return !readOnly && ['claude', 'codex'].includes(findChat(ptyId)?.agent)
-}
-
-/** Re-encodes a phone photo as a JPEG no wider than PHOTO_MAX_EDGE, so a 12 MP
- *  camera shot uploads in a few hundred KB. Falls back to the original file
- *  when the browser cannot decode it. */
-async function preparePhoto(file) {
-  try {
-    const bitmap = await createImageBitmap(file, { imageOrientation: 'from-image' })
-    const scale = Math.min(1, PHOTO_MAX_EDGE / Math.max(bitmap.width, bitmap.height))
-    const canvas = document.createElement('canvas')
-    canvas.width = Math.round(bitmap.width * scale)
-    canvas.height = Math.round(bitmap.height * scale)
-    canvas.getContext('2d').drawImage(bitmap, 0, 0, canvas.width, canvas.height)
-    bitmap.close()
-    const blob = await new Promise((resolve) => canvas.toBlob(resolve, 'image/jpeg', PHOTO_QUALITY))
-    if (blob) return blob
-  } catch {
-    // Unsupported format for createImageBitmap: send the file as is.
-  }
-  return file
-}
-
-/** Uploads the photo right away (so sending is quick) but keeps it in the box:
- *  it only reaches the agent together with the message. */
-async function attachPhoto(ptyId, session, file) {
-  const photo = { id: '', url: URL.createObjectURL(file), uploading: true }
-  session.photos.push(photo)
-  session.error = ''
-  updateComposer()
-  try {
-    const prepared = await preparePhoto(file)
-    if (prepared.size > PHOTO_MAX_BYTES) throw new Error(t('chat.photoTooLarge'))
-    const uploaded = await api(`/api/attachment?ptyId=${encodeURIComponent(ptyId)}`, {
-      method: 'POST',
-      headers: { 'Content-Type': prepared.type || 'application/octet-stream' },
-      body: prepared,
-    })
-    photo.id = uploaded.id
-    photo.uploading = false
-  } catch (error) {
-    removePhoto(session, photo)
-    if (error instanceof SessionError) {
-      renderSessionLost(error.message)
-      return
-    }
-    session.error = t('chat.photoError', { message: error.message || error })
-  } finally {
-    if (selected === ptyId) updateComposer()
-  }
-}
-
-function removePhoto(session, photo) {
-  session.photos = session.photos.filter((item) => item !== photo)
-  URL.revokeObjectURL(photo.url)
-}
 
 function canSendNow(ptyId = selected) {
   return !readOnly && findChat(ptyId)?.agent === 'claude'
@@ -1522,13 +1479,10 @@ async function sendQueuedNow(ptyId, session) {
     session.sendNowArmedAt = now
     session.controlNotice = 'chat.sendNowArmed'
     updateChatFeedback()
-    updateComposer()
     window.setTimeout(() => {
       if (session.controlNotice !== 'chat.sendNowArmed') return
       session.controlNotice = ''
-      if (selected !== ptyId) return
-      updateChatFeedback()
-      updateComposer()
+      if (selected === ptyId) updateChatFeedback()
     }, SEND_NOW_DOUBLE_TAP_MS)
     return
   }
@@ -1566,18 +1520,7 @@ function bindComposer() {
   const session = chatSession(ptyId)
   const autoGrow = () => {
     input.style.height = 'auto'
-    if (!input.value) {
-      // A long placeholder would wrap and grow the box past the buttons.
-      input.style.height = ''
-      input.style.overflowY = 'hidden'
-      return
-    }
-    // border-box: scrollHeight leaves out the borders, which would add a scrollbar.
-    const height = input.scrollHeight + input.offsetHeight - input.clientHeight
-    input.style.height = `${Math.min(height, 128)}px`
-    // Only scrollable once it hits the cap; a sub-pixel overflow otherwise
-    // reserves a scrollbar on a box that has nothing to scroll.
-    input.style.overflowY = height > 128 ? 'auto' : 'hidden'
+    input.style.height = `${Math.min(input.scrollHeight, 128)}px`
   }
   input.addEventListener('input', () => {
     session.draft = input.value
@@ -1592,23 +1535,6 @@ function bindComposer() {
   })
   autoGrow()
   updateComposer()
-  const photoInput = form.querySelector('#photo-input')
-  form.querySelector('.attach-button')?.addEventListener('click', () => {
-    if (session.sending || connectionState !== 'live') return
-    photoInput.click()
-  })
-  photoInput?.addEventListener('change', () => {
-    const files = [...(photoInput.files || [])].slice(0, MAX_PHOTOS - session.photos.length)
-    photoInput.value = ''
-    for (const file of files) void attachPhoto(ptyId, session, file)
-  })
-  form.querySelector('#composer-photos')?.addEventListener('click', (event) => {
-    const button = event.target.closest('[data-remove-photo]')
-    if (!button || session.sending) return
-    const photo = session.photos[Number(button.dataset.removePhoto)]
-    if (photo) removePhoto(session, photo)
-    updateComposer()
-  })
   input.addEventListener('keydown', (event) => {
     if (
       event.key === 'Enter' &&
@@ -1623,20 +1549,12 @@ function bindComposer() {
   form.addEventListener('submit', async (event) => {
     event.preventDefault()
     const text = input.value.trim()
-    const photos = session.photos.slice()
-    if (
-      !text &&
-      !photos.length &&
-      canSendNow(ptyId) &&
-      !session.sending &&
-      connectionState === 'live'
-    ) {
+    if (!text && canSendNow(ptyId) && !session.sending && connectionState === 'live') {
       await sendQueuedNow(ptyId, session)
       return
     }
     if (
-      (!text && !photos.length) ||
-      photos.some((photo) => photo.uploading) ||
+      !text ||
       session.sending ||
       session.ended ||
       connectionState !== 'live' ||
@@ -1645,17 +1563,13 @@ function bindComposer() {
       return
     session.sending = true
     session.error = ''
-    const key = withoutImageTags(text)
     const pending = {
       text,
-      photos: photos.map((photo) => photo.url),
       sending: true,
       occurrence:
         (transcript?.messages || []).filter(
-          (message) => message.role === 'user' && withoutImageTags(message.text) === key,
-        ).length +
-        session.pending.filter((item) => withoutImageTags(item.text) === key && !item.confirmed)
-          .length,
+          (message) => message.role === 'user' && message.text.trim() === text,
+        ).length + session.pending.filter((item) => item.text === text && !item.confirmed).length,
     }
     if (supportsMessages(ptyId)) session.pending.push(pending)
     updateComposer()
@@ -1666,7 +1580,7 @@ function bindComposer() {
       await api('/api/message', {
         method: 'POST',
         headers: { 'Content-Type': 'application/json' },
-        body: JSON.stringify({ ptyId, text, attachments: photos.map((photo) => photo.id) }),
+        body: JSON.stringify({ ptyId, text }),
         signal: request.signal,
       })
       pending.sending = false
@@ -1674,13 +1588,11 @@ function bindComposer() {
       session.waitingSince = session.pending.length ? Date.now() : 0
       session.draft = ''
       persistDraft(ptyId, '')
-      // Their object URLs stay alive: the pending bubble still shows them.
-      session.photos = session.photos.filter((photo) => !photos.includes(photo))
       if (selected === ptyId) {
         const currentInput = document.querySelector('#message')
         if (currentInput) {
           currentInput.value = ''
-          currentInput.style.height = ''
+          currentInput.style.height = 'auto'
         }
         void loadTranscript(ptyId)
       }
@@ -1715,36 +1627,6 @@ function openChat(ptyId) {
       ? 'messages'
       : 'terminal'
   renderChat()
-  showOnboardingOnce()
-}
-
-/** First visit on this device: how sending works from a phone, once. */
-function showOnboardingOnce() {
-  if (readOnly || document.querySelector('.onboarding')) return
-  try {
-    if (localStorage.getItem(ONBOARDING_KEY)) return
-  } catch {
-    return
-  }
-  const tips = ['onboarding.enter', 'onboarding.send', 'onboarding.sendNow', 'onboarding.photo']
-  const overlay = document.createElement('div')
-  overlay.className = 'onboarding'
-  overlay.innerHTML = `<section class="onboarding-card" role="dialog" aria-modal="true" aria-labelledby="onboarding-title">
-    <h2 id="onboarding-title">${escapeHtml(t('onboarding.title'))}</h2>
-    <ul>${tips.map((key) => `<li>${escapeHtml(t(key))}</li>`).join('')}</ul>
-    <button type="button" class="onboarding-done">${escapeHtml(t('onboarding.done'))}</button>
-  </section>`
-  const close = () => {
-    try {
-      localStorage.setItem(ONBOARDING_KEY, '1')
-    } catch {
-      // Storage blocked: the tip simply shows again next time.
-    }
-    overlay.remove()
-  }
-  overlay.querySelector('.onboarding-done').addEventListener('click', close)
-  document.body.append(overlay)
-  overlay.querySelector('.onboarding-done').focus()
 }
 function connectSocket() {
   if (!wsBase || !sessionToken) return
@@ -1782,10 +1664,6 @@ function connectSocket() {
       return
     }
     if (message.type === 'error') {
-      if (message.reason === 'pin_required') {
-        renderPinPrompt()
-        return
-      }
       if (message.reason === 'expired' || message.reason === 'unauthorized') {
         renderSessionLost(message.message)
         return
@@ -1889,20 +1767,6 @@ function syncViewportMetrics() {
   scheduleTerminalFit()
 }
 
-/** Browsers that ignore user-scalable=no (Samsung Internet, iOS Safari)
- *  still zoom on a pinch; cancel it at the gesture. */
-function blockPinchZoom() {
-  const cancel = (event) => event.preventDefault()
-  document.addEventListener('gesturestart', cancel, { passive: false })
-  document.addEventListener(
-    'touchmove',
-    (event) => {
-      if (event.touches.length > 1) event.preventDefault()
-    },
-    { passive: false },
-  )
-}
-
 function startViewportSync() {
   const viewport = window.visualViewport
   syncViewportMetrics()
@@ -1918,20 +1782,14 @@ async function boot() {
   await syncAppearance(false)
   startAppearanceSync()
   startViewportSync()
-  blockPinchZoom()
   startRemoteLifecycle()
   renderLoading()
   if (pairingToken) {
     try {
       await pair()
     } catch (error) {
-      // A browser that reopens the tab reloads the QR link, whose token was
-      // spent on the first pairing; a saved session still gets this device in.
-      if (!sessionToken) {
-        renderPairingRequired(error.message)
-        return
-      }
-      history.replaceState(null, '', location.pathname)
+      renderPairingRequired(error.message)
+      return
     }
   }
   if (!sessionToken) {
@@ -1946,57 +1804,12 @@ async function boot() {
     renderHome()
     connectSocket()
   } catch (error) {
-    if (error instanceof PinRequiredError) {
-      renderPinPrompt()
-      return
-    }
     if (error instanceof SessionError) {
       renderSessionLost(error.message)
       return
     }
     renderConnectionUnavailable(error.message || error)
   }
-}
-
-function renderPinPrompt(notice = '') {
-  awaitingPin = true
-  if (reconnectTimer) window.clearTimeout(reconnectTimer)
-  reconnectTimer = null
-  stateView = null
-  disposeTerminal()
-  stopTranscriptPolling()
-  app.innerHTML = `<div class="state-page"><form class="state-content pin-form" id="pin-form"><img class="state-logo" src="/brand-icon.png?v=${encodeURIComponent(appearance.appIconTheme)}" alt="" data-brand-icon><span class="state-brand">${t('brand.remote')}</span><h1>${t('pin.title')}</h1><p>${t('pin.description')}</p><label class="sr-only" for="pin-input">${t('pin.label')}</label><input class="pin-input" id="pin-input" type="password" inputmode="numeric" autocomplete="off" maxlength="8" placeholder="••••"><p class="pin-notice" role="alert">${escapeHtml(notice)}</p><button class="primary-button" type="submit"><span>${t('pin.submit')}</span></button></form></div>`
-  rendered = true
-  const form = document.querySelector('#pin-form')
-  const input = document.querySelector('#pin-input')
-  input.addEventListener('input', () => {
-    input.value = input.value.replace(/\D/g, '').slice(0, 8)
-  })
-  input.focus()
-  form.addEventListener('submit', async (event) => {
-    event.preventDefault()
-    const button = form.querySelector('button')
-    button.disabled = true
-    try {
-      const response = await fetch(`${httpBase}/api/unlock`, {
-        method: 'POST',
-        headers: { 'Content-Type': 'application/json', Authorization: `Bearer ${sessionToken}` },
-        body: JSON.stringify({ pin: input.value }),
-      })
-      if (response.status === 204) {
-        location.reload()
-        return
-      }
-      if (response.status === 403) {
-        const { remaining } = await response.json()
-        renderPinPrompt(t('pin.wrong', { remaining }))
-        return
-      }
-      renderSessionLost(await readError(response))
-    } catch (error) {
-      renderPinPrompt(t('pin.error', { message: error.message || error }))
-    }
-  })
 }
 
 void boot()

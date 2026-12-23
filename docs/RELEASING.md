@@ -17,6 +17,16 @@ One version, four files, kept in sync by `scripts/release.mjs`:
 Never bump them by hand — the script rewrites all four and refuses to run on a dirty tree, so the
 release commit contains the bump and nothing else.
 
+## Before stamping: the macOS port ledger
+
+The macOS app is a separate Swift codebase, so each release also closes its list of changes to
+port. Before `npm run release`:
+
+1. `npm run mac-port -- --check` passes, so every portable commit since the last Mac sync has an
+   entry in `docs/MAC_PORT.md`.
+2. Entries under **Unreleased** in `docs/MAC_PORT.md` move to a new `## <version>` section, with
+   every sha filled in.
+
 ## Step 1 — stamp the version
 
 ```bash
@@ -30,6 +40,10 @@ npm run release -- --dry-run # show what it would do, write nothing
 It commits `chore(release): vX.Y.Z`, creates an annotated tag, and pushes both the branch and the
 tag. No installer is built and no GitHub Release appears yet.
 
+The script stops before writing anything when `src/lib/platform/changelogData.ts` has no entry for the new
+version. That list feeds the in-app **What's New** panel and is curated by hand, so its notes are
+written and committed ahead of the bump (see below).
+
 ## Step 2 — publish the installers
 
 ```bash
@@ -37,8 +51,8 @@ npm run release:publish        # dispatch on the current branch
 npm run release:publish -- main
 ```
 
-This dispatches the **Release** workflow (`gh workflow run release.yml`), which builds four bundles
-— Windows x64, Linux x64, macOS Apple Silicon, macOS Intel — and creates the GitHub Release from
+This dispatches the **Release** workflow (`gh workflow run release.yml`), which builds two bundles
+— Windows x64 and Linux x64 — and creates the GitHub Release from
 the version in `tauri.conf.json`. Requires an authenticated `gh` CLI. Follow it with `gh run watch`
 or Actions → Release.
 
@@ -51,6 +65,11 @@ Two jobs run after the build:
   the NSIS installer. This is not cosmetic: an MSI applied over an NSIS install neither upgrades it
   nor restarts the app, so the updater would close Alethe and nothing would come back. The job then
   verifies every platform is present and signed before it finishes.
+
+**Publish the release** promotes the draft only after both jobs above succeed, so a release never
+goes out with the placeholder notes or an unchecked `latest.json`. If any job fails, the draft is
+deleted. Release runs never overlap: a second dispatch waits for the first to finish, so a failed
+run can only delete its own draft.
 
 ## Release notes
 
@@ -66,6 +85,15 @@ verbatim, so write it for someone reading the release page, not for someone read
 `[Unreleased]` in the same task that makes it. At release time `[Unreleased]` becomes the dated
 version section and a fresh empty `[Unreleased]` goes back on top.
 
+### In-app What's New
+
+The panel behind the newspaper button reads `src/lib/platform/changelogData.ts`: one entry per release,
+newest first, each a short list of `whatsNew.v<version>.note<n>` keys translated in every locale
+file. Add the entry for the version you are about to stamp in its own commit, before
+`npm run release`. The list may run one release ahead of `package.json` in that window — the panel
+title follows the build version, not the list — and `npm test` fails a build whose version has no
+entry.
+
 ## Signing
 
 The build **fails** without `TAURI_SIGNING_PRIVATE_KEY` and `TAURI_SIGNING_PRIVATE_KEY_PASSWORD`
@@ -77,6 +105,7 @@ in the repo secrets, because `bundle.createUpdaterArtifacts` is on. Generate the
 1. `npm test`, `npx tsc --noEmit` and `cd src-tauri && cargo test` are green.
 2. `docs/CHANGELOG.md` has the dated version section and an empty `[Unreleased]`.
 3. `docs/releases/v<version>.md` exists and reads well on its own.
-4. Working tree clean, on the branch you mean to release from.
-5. `npm run release <bump>` → `npm run release:publish` → watch the run.
-6. Open the published release and confirm the notes, the four installers and `latest.json`.
+4. `src/lib/platform/changelogData.ts` has the entry for the version, translated in every locale.
+5. Working tree clean, on the branch you mean to release from.
+6. `npm run release <bump>` → `npm run release:publish` → watch the run.
+7. Open the published release and confirm the notes, the four installers and `latest.json`.

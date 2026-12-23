@@ -35,6 +35,9 @@ const FORBIDDEN_COMMANDS = new Set([
   'write_pty',
   'restart_pty',
   'run_validation',
+  // Runs any command line in any folder, like spawn_pty.
+  'chat_shell_run',
+  'chat_shell_cancel',
   'plugin_install',
   'plugin_uninstall',
   'plugin_import_dir',
@@ -47,12 +50,19 @@ const FORBIDDEN_COMMANDS = new Set([
   'plugin_catalog_open',
   'save_projects',
   'write_text_file',
-  'write_repository_text_file',
   'delete_filesystem_entry',
   'mcp_reveal_env',
+  // Replaces the remote 9router key in the OS keychain.
+  'router9_set_remote_key',
+  // Voice keys and servers are managed only in Preferences -> Voice.
+  'voice_provider_set_key',
+  'voice_provider_delete_key',
+  'voice_servers_save',
+  'voice_servers_delete',
+  // Reachable only through context.agents and context.voice, behind agent.approve.
+  'agent_permission_decide',
+  'voice_set_targets',
   'remote_control_open_pairing',
-  // Turns the lab night on and off and takes its coordinator lock (agent-workflow-lab#1087).
-  'lab_night',
 ])
 
 export function canInvoke(capabilities: readonly string[], command: string): boolean {

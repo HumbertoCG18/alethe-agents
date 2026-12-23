@@ -4,35 +4,13 @@
   font-size: 12px;
 }
 
-.header {
-  display: flex;
-  align-items: center;
-  justify-content: space-between;
-  gap: 8px;
-  min-height: 34px;
-  padding: 0 8px 0 12px;
-  border-bottom: 1px solid var(--border);
-}
-
-.headerLabel {
-  font-size: 11px;
-  font-weight: 700;
-  text-transform: uppercase;
-  letter-spacing: 0.08em;
-  color: var(--fg-muted);
-}
-
-.empty {
-  padding: 6px 0 0;
-}
-
 .context {
   height: 38px;
   padding: 0 8px 0 12px;
   display: flex;
   align-items: center;
   gap: 5px;
-  border-bottom: 1px solid var(--border);
+  border-bottom: 1px solid var(--border-soft);
   min-width: 0;
 }
 
@@ -252,42 +230,6 @@ button.row {
   font-size: 11px;
 }
 
-.contextMenu {
-  position: fixed;
-  z-index: 120;
-  min-width: 178px;
-  padding: 4px;
-  color: var(--fg);
-  background: var(--bg-elevated);
-  border: 1px solid var(--border-strong);
-  border-radius: var(--radius-sm);
-  box-shadow: var(--shadow-lg);
-}
-
-.contextMenu button {
-  width: 100%;
-  min-height: 28px;
-  display: flex;
-  align-items: center;
-  gap: 8px;
-  padding: 0 8px;
-  color: var(--fg-muted);
-  border-radius: var(--radius-sm);
-  border: none;
-  background: transparent;
-  font-size: 11px;
-  text-align: left;
-}
-
-.contextMenu button:hover {
-  color: var(--fg);
-  background: var(--panel-hover);
-}
-
-.contextMenu .dangerAction:hover {
-  color: var(--status-offline);
-}
-
 .previewBody {
   min-height: 220px;
   max-height: calc(100vh - 190px);
@@ -317,7 +259,7 @@ button.row {
 .previewBody iframe {
   width: 100%;
   height: min(68vh, 680px);
-  border: 1px solid var(--border);
+  border: 1px solid var(--border-soft);
   background: var(--bg);
 }
 
@@ -329,7 +271,7 @@ button.row {
   overflow: auto;
   color: var(--fg);
   background: var(--bg-sunken);
-  border: 1px solid var(--border);
+  border: 1px solid var(--border-soft);
   border-radius: var(--radius-sm);
   font: 11px/1.5 var(--font-mono);
   white-space: pre;

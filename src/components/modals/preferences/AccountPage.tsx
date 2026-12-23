@@ -1,10 +1,11 @@
-import { Check, ChevronRight, UserRound } from 'lucide-react'
+import { Check, ChevronRight, Cloud, UserRound } from 'lucide-react'
 
 import { LOCALES, useT } from '../../../lib/i18n'
 import { useProjectsStore } from '../../../stores/projectsStore'
-import { ImageInput } from '../ImageInput'
-import controls from '../controls.module.css'
-import styles from '../PreferencesModal.module.css'
+import { useUiStore } from '../../../stores/uiStore'
+import { Input } from '../../ui/Input'
+import { ImageInput } from '../shared/ImageInput'
+import styles from './PreferencesModal.module.css'
 import { Avatar, SettingsSection } from './primitives'
 
 export function AccountPage({
@@ -17,9 +18,12 @@ export function AccountPage({
   onManageAccounts: () => void
 }) {
   const t = useT()
-  const preferences = useProjectsStore((state) => state.preferences)
+  const displayName = useProjectsStore((state) => state.preferences.displayName)
+  const profileImageUrl = useProjectsStore((state) => state.preferences.profileImageUrl)
+  const language = useProjectsStore((state) => state.preferences.language)
   const setLanguage = useProjectsStore((state) => state.setLanguage)
   const setPreferences = useProjectsStore((state) => state.setPreferences)
+  const openModal = useUiStore((state) => state.openModal_)
 
   return (
     <>
@@ -29,9 +33,8 @@ export function AccountPage({
           <div className={styles.profileFields}>
             <label>
               <span>{t('prefs.displayName')}</span>
-              <input
-                className={controls.input}
-                value={preferences.displayName}
+              <Input
+                value={displayName}
                 onChange={(event) => setPreferences({ displayName: event.target.value })}
                 placeholder={t('prefs.namePlaceholder')}
                 maxLength={60}
@@ -39,7 +42,7 @@ export function AccountPage({
             </label>
             <ImageInput
               label={t('prefs.profilePhoto')}
-              value={preferences.profileImageUrl}
+              value={profileImageUrl}
               onChange={(profileImageUrl) => setPreferences({ profileImageUrl })}
               placeholder={t('prefs.photoPlaceholder')}
               hint={t('image.urlOrUpload')}
@@ -58,11 +61,11 @@ export function AccountPage({
             <button
               key={locale.id}
               type="button"
-              className={preferences.language === locale.id ? styles.choiceActive : undefined}
+              className={language === locale.id ? styles.choiceActive : undefined}
               onClick={() => setLanguage(locale.id)}
             >
               <span>{locale.nativeName}</span>
-              {preferences.language === locale.id ? <Check size={16} /> : null}
+              {language === locale.id ? <Check size={16} /> : null}
             </button>
           ))}
         </div>
@@ -76,6 +79,14 @@ export function AccountPage({
         <button type="button" className={styles.secondaryButton} onClick={onManageAccounts}>
           <UserRound size={15} />
           {t('profile.manageAccounts')}
+          <ChevronRight size={15} />
+        </button>
+      </SettingsSection>
+
+      <SettingsSection id="sync" title={t('sync.cloud.title')} description={t('sync.subtitle')}>
+        <button type="button" className={styles.secondaryButton} onClick={() => openModal('sync')}>
+          <Cloud size={15} />
+          {t('sync.title')}
           <ChevronRight size={15} />
         </button>
       </SettingsSection>

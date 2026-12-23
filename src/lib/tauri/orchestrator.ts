@@ -1,7 +1,7 @@
 import { invoke } from '@tauri-apps/api/core'
 import { listen, type UnlistenFn } from '@tauri-apps/api/event'
 
-import type { AgentFitness } from '../agentFitness'
+import type { AgentFitness } from '../agents/agentFitness'
 import type { OrchestrationRole, OrchestrationSettings, RuleSet } from '../types'
 
 export type OrchestratorJobStatus =
@@ -60,7 +60,7 @@ export type OrchestratorClaudeQuota = {
   isUsingOverage?: boolean
 }
 
-export type OrchestratorRouting = {
+type UsageRouting = {
   /**
    * `ignored` means the planner delegated into the strained side with the reading in hand;
    * `fallback` that the role asked for ran as its fallback role because `agent` was running out.
@@ -69,10 +69,20 @@ export type OrchestratorRouting = {
   agent: string
   window: string
   used: number
-  /** Set on a `fallback`: the role asked for and the role it ran as. */
-  from?: string
-  to?: string
 }
+
+export type OrchestratorRouting =
+  | (UsageRouting &
+      (
+        | { verdict: 'chosen' | 'ignored' }
+        /** Set on a `fallback`: the role asked for and the role it ran as. */
+        | { verdict: 'fallback'; from?: string; to?: string }
+      ))
+  | {
+      verdict: 'rule'
+      rule?: string
+      role: string
+    }
 
 export type OrchestratorJob = {
   id: string
@@ -102,22 +112,52 @@ export type OrchestratorJob = {
   worktree: string | null
   /** The Orchestration settings role it was delegated under; null when the call spelled it out. */
   role: string | null
-  /** The campaign registry task it serves (`MOTOR-01`); null or absent when the call named none. */
-  task?: string | null
   /** The model the planner delegated this worker on; null when it runs on the CLI's default. */
   model: string | null
   /** Codex reasoning effort the planner asked for; null keeps the CLI's own setting. */
   effort: string | null
-  /** Started read-only: it can read but not write. */
+  /** Started in a read-only sandbox: it can read and run commands but not write. */
   readOnly: boolean
   pendingApproval: OrchestratorPendingApproval | null
   /** The worker that took this one's task over after it ended without finishing it. */
   supersededBy?: string | null
   hasDiff: boolean
   summary: string
+  playbook?: OrchestratorJobPlaybook | null
   /** Set only on the frontend, for a Claude/Codex native subagent reshaped into this type — it never
    * had a real backend job, so steering/resuming/messaging it has nothing to reach. */
   native?: boolean
+}
+
+export type OrchestratorJobPlaybook = {
+  id: string
+  name: string | null
+  phase: string
+  role: string | null
+  tier: string | null
+  profile: string | null
+}
+
+export type OrchestratorActivityKind =
+  'message' | 'reasoning' | 'command' | 'file' | 'tool' | 'plan' | 'status' | 'error'
+
+export type OrchestratorActivityState = 'running' | 'done' | 'failed'
+
+// An update with the same id replaces the earlier item.
+export type OrchestratorActivityItem = {
+  id: string
+  seq: number
+  at: number
+  kind: OrchestratorActivityKind
+  text: string
+  detail?: string | null
+  state?: OrchestratorActivityState | null
+  exitCode?: number | null
+}
+
+export type OrchestratorJobActivity = {
+  jobId: string
+  items: OrchestratorActivityItem[]
 }
 
 export type OrchestratorPlanner = {
@@ -170,11 +210,13 @@ export async function orchestratorMcpConfigPath(
   plannerId: string,
   plannerLabel: string,
   plannerAgent: string,
+  plannerCwd: string | null = null,
 ): Promise<string> {
   return invoke<string>('orchestrator_mcp_config_path', {
     plannerId,
     plannerLabel,
     plannerAgent,
+    plannerCwd,
   })
 }
 
@@ -186,9 +228,16 @@ export async function orchestratorSetConcurrency(limit: number): Promise<void> {
   return invoke<void>('orchestrator_set_concurrency', { limit })
 }
 
-/** Hands the roles and limits from Preferences to the orchestrator. */
+/** The stamp of the last settings sent; it rises across reloads because it starts at the clock. */
+let lastApplySequence = 0
+
+/**
+ * Hands the roles and limits from Preferences to the orchestrator. The backend applies them off
+ * the main thread, so each call carries a rising stamp and a late older one is dropped.
+ */
 export async function orchestratorApplySettings(settings: OrchestrationSettings): Promise<void> {
-  return invoke<void>('orchestrator_apply_settings', { settings })
+  lastApplySequence = Math.max(Date.now(), lastApplySequence + 1)
+  return invoke<void>('orchestrator_apply_settings', { settings, sequence: lastApplySequence })
 }
 
 /** A model the installed Codex offers, with the efforts it accepts. */
@@ -201,6 +250,25 @@ export type CodexModelOption = {
 
 export async function orchestratorCodexModels(): Promise<CodexModelOption[]> {
   return invoke<CodexModelOption[]>('orchestrator_codex_models')
+}
+
+export type SkillPlaybooks = {
+  text: string
+  path: string
+  /** False while the skill still plans with its bundled playbooks. */
+  custom: boolean
+}
+
+export async function orchestratorPlaybooks(): Promise<SkillPlaybooks> {
+  return invoke<SkillPlaybooks>('orchestrator_playbooks')
+}
+
+export async function orchestratorSavePlaybooks(text: string): Promise<SkillPlaybooks> {
+  return invoke<SkillPlaybooks>('orchestrator_save_playbooks', { text })
+}
+
+export async function orchestratorResetPlaybooks(): Promise<SkillPlaybooks> {
+  return invoke<SkillPlaybooks>('orchestrator_reset_playbooks')
 }
 
 /**
@@ -247,6 +315,12 @@ export async function orchestratorCancelJob(jobId: string): Promise<unknown> {
   return invoke<unknown>('orchestrator_cancel_job', { jobId })
 }
 
+export async function orchestratorClearFinished(
+  plannerId: string | null,
+): Promise<{ removed: string[] }> {
+  return invoke<{ removed: string[] }>('orchestrator_clear_finished', { plannerId })
+}
+
 export async function orchestratorShellOutput(
   shellId: string,
   lines: number,
@@ -282,4 +356,20 @@ export async function listenOrchestratorJobs(
   handler: (snapshot: OrchestratorSnapshot) => void,
 ): Promise<UnlistenFn> {
   return listen<OrchestratorSnapshot>(JOBS_EVENT, (event) => handler(event.payload))
+}
+
+const JOB_ACTIVITY_EVENT = 'orchestrator://job-activity'
+
+export async function orchestratorJobActivity(jobId: string): Promise<OrchestratorJobActivity> {
+  return invoke<OrchestratorJobActivity>('orchestrator_job_activity', { jobId })
+}
+
+export async function listenOrchestratorJobActivity(
+  handler: (update: OrchestratorJobActivity) => void,
+): Promise<UnlistenFn> {
+  return listen<OrchestratorJobActivity>(JOB_ACTIVITY_EVENT, (event) => handler(event.payload))
+}
+
+export async function orchestratorSetPlaybooks(document: unknown): Promise<void> {
+  await invoke('orchestrator_set_playbooks', { document })
 }

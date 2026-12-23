@@ -1,6 +1,6 @@
 [package]
 name = "alethe"
-version = "1.7.0"
+version = "1.7.10"
 description = "Alethe — terminal multiplexer GUI"
 authors = ["Kauã Miguel"]
 license = "AGPL-3.0-or-later"
@@ -14,17 +14,8 @@ default-run = "alethe"
 name = "alethe_lib"
 crate-type = ["staticlib", "cdylib", "rlib"]
 
-[lints.rust]
-# ghostty_linked é um cfg custom (ligado só quando o backend nativo Ghostty é
-# linkado no build, ver build.rs) — sem isso o compilador avisa "unexpected
-# cfg" toda vez que aparece em #[cfg(...)] (lib.rs, ghostty_bridge.rs).
-unexpected_cfgs = { level = "warn", check-cfg = ["cfg(ghostty_linked)"] }
-
 [build-dependencies]
 tauri-build = { version = "2", features = [] }
-
-[target.'cfg(target_os = "macos")'.build-dependencies]
-cc = "1"
 
 [dependencies]
 nanoid = "0.4"
@@ -32,13 +23,17 @@ portable-pty = "0.8"
 serde = { version = "1", features = ["derive"] }
 # preserve_order keeps a round-tripped Value in file order. Without it, rewriting one
 # key of ~/.claude.json would alphabetise its other 80+ top-level keys.
-serde_json = { version = "1", features = ["preserve_order"] }
+serde_json = { version = "1", features = ["preserve_order", "raw_value"] }
 tauri = { version = "2", features = ["image-png", "unstable"] }
 tauri-plugin-dialog = "2"
+# ~2.3: 2.4 needs Tauri 2.12 and rustc 1.90.
+tauri-plugin-global-shortcut = "~2.3"
 tauri-plugin-notification = "2.3.3"
 tauri-plugin-process = "2"
 tauri-plugin-updater = "2"
-tokio = { version = "1", features = ["rt-multi-thread", "sync", "net", "time", "process", "io-util", "macros"] }
+# ~2.4: 2.5 needs Tauri 2.13. Remembers the main window's size, position and maximized state.
+tauri-plugin-window-state = "~2.4"
+tokio = { version = "1", features = ["rt-multi-thread", "sync", "net", "time", "process", "io-util", "macros", "fs"] }
 tungstenite = { version = "0.26", default-features = false, features = ["handshake"] }
 tokio-tungstenite = "0.26"
 futures-util = "0.3"
@@ -49,15 +44,17 @@ tar = "0.4"
 flate2 = "1"
 sha2 = "0.10"
 sysinfo = "0.31"
-reqwest = { version = "0.12", default-features = false, features = ["json", "rustls-tls", "stream"] }
-hex = "0.4"
-cpal = "0.15"
-# On-device STT (Parakeet / Whisper / …). Build script downloads prebuilt libs when unset.
-sherpa-onnx = "1.13.6"
+reqwest = { version = "0.12", default-features = false, features = ["json", "rustls-tls", "stream", "multipart"] }
+# The voice engine (speech-to-text, text-to-speech, model downloads) runs as its own program from
+# alethe-voice-engine; the app shares its provider, server and protocol types.
+# Until that repo is published, a copy of its shared crate lives in crates/alethe-voice-common.
+alethe-voice-common = { path = "crates/alethe-voice-common" }
+# Checks the voice engine archive against the update key before it is unpacked.
+minisign-verify = "0.2"
 tiny_http = "0.12"
-# keyring v3 não habilita NENHUM backend de plataforma por padrão — sem uma
-# feature explícita ele usa um store mock e todo get_password() falha. Os
-# backends nativos são declarados por plataforma abaixo (macos/windows/linux).
+# keyring v3 enables NO platform backend by default: without an explicit
+# feature it uses a mock store and every get_password() fails. The native
+# backends are declared per platform below (windows/linux).
 keyring = { version = "3", default-features = false }
 chrono = { version = "0.4", default-features = false, features = ["std"] }
 dirs-next = "2"
@@ -74,33 +71,26 @@ regex = "1"
 # without rewriting the credentials, hooks and project tables around it.
 toml_edit = "0.22"
 
-# Impede execuções paralelas do Alethe (pré-requisito da guarda de
-# monotonicidade de `save_projects` em projects.rs). Só compila em desktop —
-# a crate não suporta mobile.
-[target.'cfg(any(target_os = "windows", target_os = "macos", target_os = "linux"))'.dependencies]
+# Prevents parallel Alethe instances (a prerequisite of the `save_projects`
+# monotonicity guard in projects.rs). Desktop only: the crate does not support
+# mobile.
+[target.'cfg(any(target_os = "windows", target_os = "linux"))'.dependencies]
 tauri-plugin-single-instance = "2"
 
-# Dependências só-macOS para o bridge nativo do Ghostty (embutir surfaces de
-# terminal numa NSView sobre a WebView do Tauri). Versões alinhadas com as que
-# o Tauri 2.11 já traz na árvore, pra não duplicar.
-[target.'cfg(target_os = "macos")'.dependencies]
-objc2 = "0.6"
-objc2-app-kit = "0.3"
-objc2-foundation = "0.3"
-# Backend do Keychain (onde o Claude Code guarda o token OAuth no macOS).
-keyring = { version = "3", default-features = false, features = ["apple-native"] }
-
-# Dependências só-Windows (registro + Win32). Em Linux/macOS o `winreg` nem
-# compila, então ficam atrás de `cfg(windows)`; o código que as usa já é gated.
+# Windows-only dependencies (registry + Win32). `winreg` does not even compile on
+# Linux, so they sit behind `cfg(windows)`; the code that uses them is gated too.
 [target.'cfg(windows)'.dependencies]
 winreg = "0.52"
-# Backend do Windows Credential Manager.
+# WebView2 COM interfaces (already pulled in by tauri/wry) for the memory target on minimize.
+webview2-com = "0.38"
+windows-core = "0.61"
+# Windows Credential Manager backend.
 keyring = { version = "3", default-features = false, features = ["windows-native"] }
 windows-sys = { version = "0.61", features = [
   "Win32_Foundation",
-  "Win32_Graphics_Gdi",
-  "Win32_Storage_FileSystem",
   "Win32_System_DataExchange",
+  "Win32_System_Diagnostics_ToolHelp",
+  "Win32_System_Console",
   "Win32_System_JobObjects",
   "Win32_System_Memory",
   "Win32_System_Ole",
@@ -110,9 +100,9 @@ windows-sys = { version = "0.61", features = [
   "Win32_UI_WindowsAndMessaging",
 ] }
 
-# Backend do Secret Service (GNOME Keyring / KWallet) no Linux. A variante
-# `sync-secret-service` + `crypto-rust` não precisa de tokio nem de libs de
-# sistema pra criptografia da sessão D-Bus.
+# Secret Service backend (GNOME Keyring / KWallet) on Linux. The
+# `sync-secret-service` + `crypto-rust` variant needs neither tokio nor system
+# libraries for the D-Bus session encryption.
 [target.'cfg(target_os = "linux")'.dependencies]
 keyring = { version = "3", default-features = false, features = ["sync-secret-service", "crypto-rust"] }
 # Match the webkit2gtk version Tauri already pulls so we can enable media-stream
@@ -127,8 +117,8 @@ zbus = "5"
 [target.'cfg(unix)'.dependencies]
 libc = "0.2"
 
-# Em dev, unwind permite que um panic de comando vire Err em vez de derrubar o
-# app inteiro durante uma sessão de HMR. Release segue abort (binário menor).
+# In dev, unwind lets a command panic become an Err instead of taking the whole
+# app down during an HMR session. Release keeps abort (smaller binary).
 [profile.dev]
 panic = "unwind"
 

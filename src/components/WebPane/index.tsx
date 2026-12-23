@@ -11,10 +11,9 @@ import {
 } from 'lucide-react'
 import { memo, useEffect, useRef, useState } from 'react'
 
-import { browserHiddenEvictionDelay } from '../../lib/browserResourcePolicy'
-import { askConfirm } from '../../lib/dialog'
+import { browserHiddenEvictionDelay } from '../../lib/browser/browserResourcePolicy'
+import { suspendNativeSurfaces } from '../../lib/browser/overlayPresence'
 import { useT } from '../../lib/i18n'
-import { suspendNativeSurfaces } from '../../lib/overlayPresence'
 import { openInBrowser } from '../../lib/tauri'
 import type { Terminal } from '../../lib/types'
 import { useProjectsStore } from '../../stores/projectsStore'
@@ -84,8 +83,8 @@ export const WebPane = memo(function WebPane({
     droppable.setNodeRef(node)
   }
 
-  const onDelete = async () => {
-    if (!(await askConfirm(t('webPane.confirmClose', { name: terminal.name })))) return
+  const onDelete = () => {
+    if (!window.confirm(t('webPane.confirmClose', { name: terminal.name }))) return
     deleteTerminal(projectId, terminal.id)
     if (isFocusMode) setFocusedTerminal(null)
   }

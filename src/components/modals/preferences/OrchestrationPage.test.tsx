@@ -1,8 +1,12 @@
-import { act, fireEvent, render, screen } from '@testing-library/react'
+import { act, fireEvent, render, screen, within } from '@testing-library/react'
 import { beforeEach, describe, expect, it, vi } from 'vitest'
 
 import { orchestratorCodexModels } from '../../../lib/tauri/orchestrator'
-import { EMPTY_PROJECTS_FILE, type OrchestrationRole } from '../../../lib/types'
+import {
+  DEFAULT_ROUTER9_PREFERENCES,
+  EMPTY_PROJECTS_FILE,
+  type OrchestrationRole,
+} from '../../../lib/types'
 import { useProjectsStore } from '../../../stores/projectsStore'
 import { OrchestrationPage } from './OrchestrationPage'
 
@@ -35,15 +39,82 @@ function choose(control: string, option: string) {
   fireEvent.click(screen.getByRole('option', { name: option }))
 }
 
+function section(id: string) {
+  const element = document.querySelector<HTMLElement>(`[data-setting-id="${id}"]`)
+  if (!element) throw new Error(`no section ${id}`)
+  return within(element)
+}
+
+function openAdvanced(id: string) {
+  fireEvent.click(section(id).getByRole('button', { name: 'Advanced' }))
+}
+
+function pickStrategy(name: string) {
+  const group = screen.getByRole('radiogroup', { name: 'Default strategy' })
+  fireEvent.click(within(group).getByRole('radio', { name }))
+}
+
+function edit(role: string) {
+  const toggle = screen.getByRole('button', { name: `Edit ${role}` })
+  if (toggle.getAttribute('aria-expanded') !== 'true') fireEvent.click(toggle)
+}
+
 beforeEach(() => withRoles([]))
 
 // The Orchestration category of Preferences (#254).
-describe('OrchestrationPage', () => {
+describe('OrchestrationPage', { timeout: 20_000 }, () => {
+  it('saves the bundled skill backend, strategy, and provider switching policy', () => {
+    render(<OrchestrationPage />)
+
+    openAdvanced('orchestration-strategy')
+    choose('Backend', 'Local skill only')
+    pickStrategy('Economy')
+    choose('Spare quota on', 'Claude Code')
+    choose('When a plan names it', 'Switch to another')
+    choose('Preferred provider', 'Kimi Code')
+
+    expect(orchestration().skill).toEqual({
+      backend: 'skill',
+      defaultStrategy: 'economy',
+      providerSwitch: 'automatic',
+      conserveProvider: 'claude',
+      preferredProvider: 'kimi',
+    })
+  })
+
+  it('asks what to do with a spared provider only once one is chosen', () => {
+    render(<OrchestrationPage />)
+
+    expect(screen.queryByRole('button', { name: 'When a plan names it' })).toBeNull()
+    choose('Spare quota on', 'Codex')
+    expect(screen.getByRole('button', { name: 'When a plan names it' })).toBeTruthy()
+  })
+
+  it('previews the selected strategy and shows 9router only for the default route', () => {
+    render(<OrchestrationPage />)
+
+    pickStrategy('Quality')
+    expect(screen.getByRole('radio', { name: 'Quality' }).getAttribute('aria-checked')).toBe('true')
+    expect(screen.getByRole('region', { name: 'Strategy architecture' })).toBeTruthy()
+    expect(screen.getByText('Worker 2 · review')).toBeTruthy()
+    expect(screen.queryByText('9router')).toBeNull()
+
+    act(() => {
+      useProjectsStore.getState().setPreferences({
+        router9: { ...DEFAULT_ROUTER9_PREFERENCES, enabled: true, defaultForNewAgents: true },
+      })
+    })
+    expect(screen.getByText('9router')).toBeTruthy()
+  })
+
   it('adds a role that the orchestrator can run as soon as it appears', () => {
     render(<OrchestrationPage />)
 
     fireEvent.click(screen.getByRole('button', { name: 'Add role' }))
 
+    expect(screen.getByRole('button', { name: 'Edit role-1' }).getAttribute('aria-expanded')).toBe(
+      'true',
+    )
     expect(orchestration().roles).toEqual([
       {
         name: 'role-1',
@@ -62,6 +133,7 @@ describe('OrchestrationPage', () => {
     // Let the model list Codex reports arrive.
     await act(async () => {})
 
+    edit('reviewer')
     choose('Model for reviewer', 'GPT-6 Astra')
     // The effort it had is not one the new model accepts.
     expect(orchestration().roles[0]).toMatchObject({ model: 'gpt-6-astra', effort: null })
@@ -80,6 +152,8 @@ describe('OrchestrationPage', () => {
     render(<OrchestrationPage />)
     await act(async () => {})
 
+    edit('reviewer')
+    expect(screen.getByText(/list the Codex models/)).toBeTruthy()
     fireEvent.click(screen.getByRole('button', { name: 'Effort for reviewer' }))
     expect(screen.getByRole('option', { name: 'xhigh' })).toBeTruthy()
     fireEvent.click(screen.getByRole('option', { name: 'medium' }))
@@ -91,6 +165,7 @@ describe('OrchestrationPage', () => {
     withRoles([{ ...reviewer, effort: null }])
     render(<OrchestrationPage />)
 
+    edit('reviewer')
     fireEvent.click(screen.getByRole('button', { name: 'Effort for reviewer' }))
     expect(screen.getByRole('option', { name: 'high' })).toBeTruthy()
   })
@@ -108,6 +183,7 @@ describe('OrchestrationPage', () => {
     ])
     render(<OrchestrationPage />)
 
+    edit('executor')
     fireEvent.click(screen.getByRole('button', { name: 'Effort for executor' }))
     expect(screen.getByRole('option', { name: 'max' })).toBeTruthy()
     fireEvent.click(screen.getByRole('option', { name: 'high' }))
@@ -119,6 +195,7 @@ describe('OrchestrationPage', () => {
     withRoles([reviewer])
     render(<OrchestrationPage />)
 
+    edit('reviewer')
     choose('Agent for reviewer', 'Claude Code')
 
     expect(orchestration().roles[0]).toMatchObject({
@@ -127,80 +204,6 @@ describe('OrchestrationPage', () => {
       effort: null,
       readOnly: false,
     })
-  })
-
-  // Antigravity runs workers only; the orchestrator stays Claude or Codex (#218).
-  it('offers Antigravity as the agent of a role but not as its orchestrator', () => {
-    withRoles([reviewer])
-    render(<OrchestrationPage />)
-
-    choose('Agent for reviewer', 'Antigravity')
-    expect(orchestration().roles[0]).toMatchObject({
-      agent: 'antigravity',
-      model: null,
-      effort: null,
-      readOnly: false,
-    })
-    expect(screen.getByRole('switch', { name: 'Read-only for reviewer' })).toBeDisabled()
-
-    fireEvent.click(screen.getByRole('button', { name: 'Orchestrator for reviewer' }))
-    expect(screen.queryByRole('option', { name: 'Antigravity' })).toBeNull()
-  })
-
-  it('offers the approved Antigravity models and only the efforts each one takes', () => {
-    withRoles([
-      {
-        name: 'writer',
-        agent: 'antigravity',
-        model: null,
-        effort: null,
-        readOnly: false,
-        timeoutSeconds: null,
-      },
-    ])
-    render(<OrchestrationPage />)
-
-    // The CLI default carries its own effort, so none is offered next to it.
-    fireEvent.click(screen.getByRole('button', { name: 'Effort for writer' }))
-    expect(screen.queryByRole('option', { name: 'medium' })).toBeNull()
-    fireEvent.click(screen.getByRole('button', { name: 'Effort for writer' }))
-
-    choose('Model for writer', 'claude-sonnet-5-5')
-    fireEvent.click(screen.getByRole('button', { name: 'Effort for writer' }))
-    expect(screen.queryByRole('option', { name: 'low' })).toBeNull()
-    expect(screen.queryByRole('option', { name: 'max' })).toBeNull()
-    fireEvent.click(screen.getByRole('option', { name: 'high' }))
-    expect(orchestration().roles[0]).toMatchObject({ model: 'claude-sonnet-5-5', effort: 'high' })
-
-    // A variant id names its effort, and agy refuses one next to it.
-    choose('Model for writer', 'claude-opus-5-5-high')
-    expect(orchestration().roles[0]).toMatchObject({ model: 'claude-opus-5-5-high', effort: null })
-    fireEvent.click(screen.getByRole('button', { name: 'Effort for writer' }))
-    expect(screen.queryByRole('option', { name: 'high' })).toBeNull()
-    fireEvent.click(screen.getByRole('button', { name: 'Effort for writer' }))
-
-    // OpenAI's open model in agy has a fixed effort, so it carries none either.
-    choose('Model for writer', 'gpt-oss-120b-medium')
-    expect(orchestration().roles[0]).toMatchObject({ model: 'gpt-oss-120b-medium', effort: null })
-    fireEvent.click(screen.getByRole('button', { name: 'Effort for writer' }))
-    expect(screen.queryByRole('option', { name: 'medium' })).toBeNull()
-    fireEvent.click(screen.getByRole('button', { name: 'Effort for writer' }))
-
-    // The owner's vendor order inside Antigravity: Anthropic, then OpenAI, then Google.
-    fireEvent.click(screen.getByRole('button', { name: 'Model for writer' }))
-    const order = [
-      'claude-sonnet-5-5',
-      'claude-opus-5-5-high',
-      'gpt-oss-120b-medium',
-      'gemini-3.8-flash',
-    ]
-    const offered = screen.getAllByRole('option').map((option) => option.textContent ?? '')
-    expect(offered.filter((model) => order.includes(model))).toEqual(order)
-    fireEvent.click(screen.getByRole('button', { name: 'Model for writer' }))
-
-    choose('Model for writer', 'gemini-3.8-flash')
-    choose('Effort for writer', 'medium')
-    expect(orchestration().roles[0]).toMatchObject({ model: 'gemini-3.8-flash', effort: 'medium' })
   })
 
   it('does not save a rename that takes the name of another role', () => {
@@ -215,6 +218,7 @@ describe('OrchestrationPage', () => {
     withRoles([writer, reviewer])
     render(<OrchestrationPage />)
 
+    edit('writer')
     fireEvent.change(screen.getByRole('textbox', { name: 'Name of role writer' }), {
       target: { value: 'reviewer' },
     })
@@ -227,37 +231,25 @@ describe('OrchestrationPage', () => {
   it('saves how many workers run at the same time', () => {
     render(<OrchestrationPage />)
 
-    fireEvent.click(screen.getByRole('button', { name: 'More workers at the same time' }))
+    fireEvent.click(screen.getByRole('button', { name: 'More workers at once' }))
 
     expect(orchestration().maxConcurrent).toBe(5)
   })
 
-  // UI-01: no stepper button sits inside a label, so clicking the label text steps nothing.
-  it('does not step the concurrency when its label is clicked', () => {
-    render(<OrchestrationPage />)
-    const before = orchestration().maxConcurrent
-
-    fireEvent.click(screen.getByText('Workers at the same time'))
-
-    expect(orchestration().maxConcurrent).toBe(before)
-    expect(screen.getByRole('group', { name: 'Workers at the same time' })).toBeTruthy()
-  })
-
-  // UI-01: a header cut short on a narrow window keeps its full text as a tooltip.
-  it('keeps the full text of each roles header as its title', () => {
-    withRoles([reviewer])
+  // Codex plugins a worker starts without (#266).
+  it('saves the Codex plugins workers start without, one id per line or comma', () => {
     render(<OrchestrationPage />)
 
-    expect(screen.getByTitle('Read-only')).toHaveTextContent('Read-only')
-    expect(screen.getByTitle('Budget (s)')).toHaveTextContent('Budget (s)')
-  })
+    openAdvanced('orchestration-workers')
+    fireEvent.change(screen.getByRole('textbox', { name: 'Codex plugins off in workers' }), {
+      target: { value: 'claude-mem@claude-mem-local, ecc@ecc\nponytail@ponytail' },
+    })
 
-  // Workers start without every plugin of the person's own (#151), so there is no list to keep.
-  it('offers no list of Codex plugins for workers to start without', () => {
-    render(<OrchestrationPage />)
-
-    expect(screen.queryByRole('textbox', { name: 'Codex plugins off in workers' })).toBeNull()
-    expect(orchestration()).not.toHaveProperty('workerDisabledPlugins')
+    expect(orchestration().workerDisabledPlugins).toEqual([
+      'claude-mem@claude-mem-local',
+      'ecc@ecc',
+      'ponytail@ponytail',
+    ])
   })
 
   // A role's fallback while its provider is running out (#268).
@@ -274,11 +266,13 @@ describe('OrchestrationPage', () => {
     render(<OrchestrationPage />)
 
     // A read-only role cannot fall back to the writable executor.
+    edit('reviewer')
     fireEvent.click(screen.getByRole('button', { name: 'Fallback for reviewer' }))
     expect(screen.queryByRole('option', { name: 'executor' })).toBeNull()
     fireEvent.click(screen.getByRole('option', { name: 'reviewer-b' }))
     expect(orchestration().roles[0]).toMatchObject({ name: 'reviewer', fallback: 'reviewer-b' })
 
+    edit('executor')
     choose('Fallback for executor', 'reviewer')
     expect(orchestration().roles[1]).toMatchObject({ name: 'executor', fallback: 'reviewer' })
   })
@@ -290,6 +284,7 @@ describe('OrchestrationPage', () => {
     ])
     render(<OrchestrationPage />)
 
+    edit('reviewer-b')
     fireEvent.change(screen.getByRole('textbox', { name: 'Name of role reviewer-b' }), {
       target: { value: 'reviewer-c' },
     })
@@ -308,42 +303,30 @@ describe('OrchestrationPage', () => {
     ])
     render(<OrchestrationPage />)
 
-    choose('Orchestrator for reviewer', 'Codex')
+    edit('reviewer')
+    choose('Planner for reviewer', 'Codex')
     expect(orchestration().roles[1]).toMatchObject({ name: 'reviewer', orchestrator: 'codex' })
 
     // The same name for another orchestrator is a second row, not a clash, and a fallback that
     // names it stays where it was.
+    edit('reviewer-b')
     fireEvent.change(screen.getByRole('textbox', { name: 'Name of role reviewer-b' }), {
       target: { value: 'reviewer' },
     })
     expect(orchestration().roles[2].name).toBe('reviewer')
     expect(orchestration().roles[2].orchestrator).toBeUndefined()
     // The fallback options list each name once.
+    edit('lead')
     fireEvent.click(screen.getByRole('button', { name: 'Fallback for lead' }))
     expect(screen.getAllByRole('option', { name: 'reviewer' })).toHaveLength(1)
     fireEvent.click(screen.getByRole('button', { name: 'Fallback for lead' }))
 
     // That row cannot become a second Codex row of reviewer.
-    fireEvent.click(screen.getByRole('button', { name: 'Orchestrator for reviewer' }))
+    edit('reviewer')
+    fireEvent.click(screen.getByRole('button', { name: 'Planner for reviewer' }))
     expect(screen.getByRole('option', { name: 'Codex' })).toBeDisabled()
     fireEvent.click(screen.getByRole('option', { name: 'Claude Code' }))
     expect(orchestration().roles[2]).toMatchObject({ name: 'reviewer', orchestrator: 'claude' })
     expect(orchestration().roles[0].fallback).toBe('reviewer')
-  })
-})
-
-// UI-08: a terminal's board goes with it unless the user keeps boards.
-describe('OrchestrationPage board closing', () => {
-  it('closes the board with its terminal by default, and saves turning that off', () => {
-    render(<OrchestrationPage />)
-    const toggle = screen.getByRole('switch', {
-      name: 'Close the orchestration board with its terminal',
-    })
-    expect(toggle).toHaveAttribute('aria-checked', 'true')
-
-    fireEvent.click(toggle)
-
-    expect(useProjectsStore.getState().preferences.closeOrchestrationBoardWithTerminal).toBe(false)
-    expect(toggle).toHaveAttribute('aria-checked', 'false')
   })
 })

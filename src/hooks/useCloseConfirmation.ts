@@ -2,8 +2,8 @@ import { getCurrentWindow } from '@tauri-apps/api/window'
 import { confirm } from '@tauri-apps/plugin-dialog'
 import { useEffect } from 'react'
 
-import { type CloseFailureStage, createCloseCoordinator } from '../lib/closeCoordinator'
 import { getLocale, translate } from '../lib/i18n'
+import { type CloseFailureStage, createCloseCoordinator } from '../lib/platform/closeCoordinator'
 import { quitApp, recordFrontendError } from '../lib/tauri'
 import { flushProjectsState } from '../stores/projectsStore'
 import { useUiStore } from '../stores/uiStore'
@@ -15,12 +15,7 @@ function errorDetails(error: unknown): { message: string; stack: string | null }
   return { message: String(error), stack: null }
 }
 
-// A failed quit, or a confirmation dialog that could not open, leaves the app open: say so.
-function reportCloseFailure(
-  stage: CloseFailureStage,
-  error: unknown,
-  toast = stage === 'quit' || stage === 'confirm',
-): void {
+function reportCloseFailure(stage: CloseFailureStage, error: unknown): void {
   const details = errorDetails(error)
   void recordFrontendError(
     `App close failed during ${stage}: ${details.message}`,
@@ -28,7 +23,7 @@ function reportCloseFailure(
     'app-close',
   )
 
-  if (!toast) return
+  if (stage !== 'quit') return
   const locale = getLocale()
   useUiStore.getState().pushToast({
     title: translate(locale, 'appClose.failedTitle'),
@@ -47,6 +42,7 @@ const closeCoordinator = createCloseCoordinator({
       cancelLabel: translate(locale, 'appClose.cancel'),
     })
   },
+  confirmFallback: () => window.confirm(translate(getLocale(), 'appClose.message')),
   beforeClose: flushProjectsState,
   destroyWindow: () => appWindow.destroy(),
   quitApp: () => quitApp(),
@@ -68,7 +64,7 @@ export function useCloseConfirmation(): void {
         if (cancelled) stopListening()
         else unlisten = stopListening
       })
-      .catch((error) => reportCloseFailure('confirm', error, false))
+      .catch((error) => reportCloseFailure('confirm', error))
 
     return () => {
       cancelled = true

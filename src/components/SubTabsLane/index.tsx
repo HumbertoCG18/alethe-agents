@@ -1,10 +1,9 @@
 import { Plus, X } from 'lucide-react'
 import type { ReactNode } from 'react'
 
-import { askConfirm } from '../../lib/dialog'
 import { useT } from '../../lib/i18n'
-import { useProjectsStore } from '../../stores/projectsStore'
 import type { SubTab } from '../../lib/types'
+import { useProjectsStore } from '../../stores/projectsStore'
 import { AgentIcon } from '../icons/AgentIcons'
 import styles from './SubTabsLane.module.css'
 
@@ -36,7 +35,14 @@ export function SubTabsLane({
       {tabs.map((tab) => {
         const isActive = tab.id === activeTabId
         return (
-          <div key={tab.id} className={`${styles.itemWrap} ${isActive ? styles.active : ''}`}>
+          <div
+            key={tab.id}
+            className={`${styles.itemWrap} ${isActive ? styles.active : ''}`}
+            onAuxClick={(e) => {
+              // Middle-click closes the tab, matching browser tab-strip convention.
+              if (e.button === 1 && tabs.length > 1) onClose(tab.id)
+            }}
+          >
             <button
               type="button"
               className={styles.item}
@@ -55,12 +61,10 @@ export function SubTabsLane({
               <button
                 type="button"
                 className={styles.close}
-                onClick={async (e) => {
+                onClick={(e) => {
                   e.stopPropagation()
                   if (
-                    await askConfirm(
-                      t('ui.subtabs.confirmCloseTab', { name: tab.name || tab.type }),
-                    )
+                    window.confirm(t('ui.subtabs.confirmCloseTab', { name: tab.name || tab.type }))
                   )
                     onClose(tab.id)
                 }}

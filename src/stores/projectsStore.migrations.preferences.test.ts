@@ -447,6 +447,18 @@ describe('sidebar icons normalization', () => {
   })
 })
 
+describe('playbook set roles normalization', () => {
+  it('starts empty and drops what the orchestrator would refuse', () => {
+    expect(normalizePreferences({}).playbookSetRoles).toEqual({})
+
+    const { playbookSetRoles } = normalizePreferences({
+      playbookSetRoles: { lab: { roles: [{ name: 'bad name' }] }, custom: null },
+    } as never)
+    expect(Object.keys(playbookSetRoles)).toEqual(['lab'])
+    expect(playbookSetRoles.lab?.roles).toEqual([])
+  })
+})
+
 describe('router9 preference normalization', () => {
   it('backfills remote-mode fields for preferences saved before they existed', () => {
     const { router9 } = normalizePreferences({

@@ -1,0 +1,179 @@
+version: 1
+goal: orchestrate-and-save
+principles:
+- Do the work yourself when briefing a worker would cost more; delegation always has a floor cost.
+- Spend the strong tier on decisions and the cheap tier on volume.
+- Pin every worker's model and effort; a worker without them runs on its CLI's default model, which can be the most expensive one.
+- Keep your context small; workers return answers, evidence and diffs, never transcripts.
+- Split by independent unit and no finer; more, narrower briefs raised the bill in Anthropic's own run.
+- Escalate on a failed check, never on a worker's own claim, one tier at a time and once per unit.
+- Review a finished diff, never work in progress.
+- Keep a worker's model and effort fixed for its whole session; switching discards its prompt cache.
+- Use xhigh only to escalate, and avoid max.
+- Cap every run with a budget and compare cost per finished task.
+- Cheap models triage and skip; judging whether code is correct takes the standard tier or above.
+- A risky unit never runs on the cheap tier, and its diff goes through review-gate.
+providers:
+- claude
+- codex
+tiers:
+  cheap:
+    claude:
+      model: haiku
+      effort: low
+    codex:
+      effort: low
+  standard:
+    claude:
+      model: sonnet
+      effort: medium
+    codex:
+      effort: medium
+  strong:
+    claude:
+      model: opus
+      effort: high
+    codex:
+      effort: high
+quota:
+  criticalThreshold: 80
+  stopAt: 95
+  whenLow: switch-provider
+  onBothCritical: ask
+  whenSpare: spend-strong
+  spareWithinHours: 24
+  spareMinLeft: 30
+  planEnds: {}
+budget:
+  warnAt: 80
+  whenLow: finish-and-report
+profile: lab
+profiles:
+  lab:
+    name: Lab
+    summary: The usual models; never changes provider by itself and stops when both run out.
+    quota:
+      whenLow: keep
+      onBothCritical: block
+      whenSpare: ignore
+    tiers:
+      cheap:
+        claude:
+          model: haiku
+          effort: high
+        codex:
+          model: gpt-6.3-astra
+          effort: medium
+      standard:
+        claude:
+          model: sonnet
+          effort: high
+        codex:
+          model: gpt-6.3-astra
+          effort: medium
+      strong:
+        claude:
+          model: opus
+          effort: high
+        codex:
+          model: gpt-6.3-astra
+          effort: high
+pickOrder:
+- when: Any task that ends in a commit, a pull request or a merge
+  playbook: lab
+playbooks:
+  lab:
+    name: Lab
+    goal: From the issue to the merge, with three stops where only the owner decides.
+    pickWhen: The task ends in a commit, a pull request or a merge.
+    saves: The lead does narrow work itself; one independent review replaces a second opinion on every step.
+    avoidWhen: The task only reads or answers a question.
+    phases:
+    - id: plan
+      role: planner
+      who: lead
+      tier: strong
+      readOnly: true
+      does: Read the task and write a plan of at most 5 steps; unless it is narrow, split it into bounded units.
+      gate: 'Gate 1 (human): show the plan, ask the owner and end your turn. Only the answer to that question opens it; the order to run the task, or to have it ready later, does not. Each gate is its own question: never offer to open two at once.'
+    - id: quick
+      role: do it yourself
+      who: lead
+      tier: strong
+      if: narrow
+      then: next
+      does: A narrow task never leaves your session; make the change and run the checks; the review still happens.
+    - id: read
+      role: scout
+      tier: cheap
+      readOnly: true
+      workers: 4
+      runner: research
+      with: quick
+      if: kind:research
+      then: done
+      does: One question per scout. Pass readOnly true in the call.
+      returns: The answer with file:line evidence, under 1.5K tokens.
+    - id: build
+      role: builder
+      tier: standard
+      readOnly: false
+      runner: economy
+      with: quick
+      if: not kind:research
+      does: Implement one unit. Pass effortClass light for a T1 task and deep for a T3 one.
+      returns: Changed files, checks run, failures and risks.
+      rules:
+      - if: deep
+        use:
+          tier: strong
+      - if:
+        - risky
+        - light
+        use:
+          tier: standard
+      - if: light
+        use:
+          tier: cheap
+    - id: review
+      role: reviewer
+      tier: standard
+      provider: codex
+      readOnly: true
+      runner: economy
+      does: Review the finished diff against the plan and the repository rules. Pass readOnly true in the call.
+      returns: Findings with file:line, then APPROVED or NOT APPROVED.
+      gate: 'Gate 2 (human): with checks passing and nothing blocking in the review, show both, ask the owner before the commit and end your turn.'
+    - id: fix
+      role: fixer
+      tier: strong
+      readOnly: false
+      runner: economy
+      after: review
+      if: checks-failed
+      then: recheck
+      does: Fix from the failure excerpt and the review notes.
+      limit: At most 3 rounds, then hand the rest to the owner.
+    - id: deliver
+      role: coordinator
+      who: lead
+      tier: strong
+      does: Commit, push, open the pull request and wait for CI.
+      gate: 'Gate 3 (human): with CI green, ask the owner before the merge and end your turn.'
+    - id: close
+      role: coordinator
+      who: lead
+      tier: strong
+      does: Merge the pull request.
+sources:
+- https://github.com/anthropics/claude-cookbooks/tree/main/managed_agents
+- https://claude.com/blog/the-advisor-strategy
+- https://code.claude.com/docs/en/model-config
+- https://code.claude.com/docs/en/sub-agents
+- https://www.anthropic.com/engineering/building-effective-agents
+- https://www.anthropic.com/engineering/effective-context-engineering-for-ai-agents
+- https://www.anthropic.com/engineering/multi-agent-research-system
+- https://aider.chat/2025/01/24/r1-sonnet.html
+- https://arxiv.org/abs/2305.05176
+- https://lmsys.org/blog/2024-07-01-routellm/
+- https://github.com/anthropics/claude-code/blob/main/plugins/code-review/commands/code-review.md

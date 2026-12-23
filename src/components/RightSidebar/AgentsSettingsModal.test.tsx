@@ -1,8 +1,9 @@
-import { fireEvent, render, screen } from '@testing-library/react'
+import { fireEvent, render, screen, within } from '@testing-library/react'
 import { beforeEach, describe, expect, it, vi } from 'vitest'
 
 import { EMPTY_PROJECTS_FILE } from '../../lib/types'
 import { useProjectsStore } from '../../stores/projectsStore'
+import { useUiStore } from '../../stores/uiStore'
 import { AgentsSettingsModal } from './AgentsSettingsModal'
 
 vi.mock('../../lib/tauri/orchestrator', () => ({
@@ -25,5 +26,16 @@ describe('AgentsSettingsModal', () => {
 
     expect(screen.getByRole('button', { name: 'Add role' })).toBeTruthy()
     expect(screen.queryByRole('switch', { name: 'Show workers on screen' })).toBeNull()
+  })
+
+  it('names the playbook set on the roles tab', () => {
+    useUiStore.setState({ playbookSet: 'custom' })
+    render(<AgentsSettingsModal open onClose={() => {}} />)
+
+    fireEvent.click(screen.getByRole('tab', { name: 'Roles' }))
+
+    const panel = screen.getByRole('tabpanel')
+    expect(within(panel).getByText('Playbook set: My copy')).toBeTruthy()
+    useUiStore.setState({ playbookSet: null })
   })
 })

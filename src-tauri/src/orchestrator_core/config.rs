@@ -14,6 +14,12 @@ impl Core {
         self.rules_injected.store(true, Ordering::SeqCst);
     }
 
+    // Holding it stops a caller in `persist`, between two steps of one call.
+    #[cfg(test)]
+    pub(crate) fn lock_store(&self) -> std::sync::MutexGuard<'_, Option<std::path::PathBuf>> {
+        guard(&self.store)
+    }
+
     // The editor's YAML parsed by the frontend; null means the file did not parse.
     pub fn set_playbooks(&self, document: Value) {
         guard(&self.inner).playbooks = playbooks::Loaded::from_document(&document, now_ms());
@@ -144,6 +150,14 @@ impl Core {
     /// Takes the Orchestration settings from Preferences. Workers already delegated keep what they
     /// were given; the next call and a Restart see the new values.
     pub fn apply_settings(&self, settings: OrchestrationSettings) {
+        self.apply_settings_with(settings, None);
+    }
+
+    /// With `playbooks`, the roles and the playbooks of their set change under one lock, so no
+    /// call meets one set's roles with another's playbooks.
+    pub fn apply_settings_with(&self, settings: OrchestrationSettings, playbooks: Option<Value>) {
+        let playbooks =
+            playbooks.map(|document| playbooks::Loaded::from_document(&document, now_ms()));
         {
             let mut inner = guard(&self.inner);
             inner.max_concurrent = settings.max_concurrent.clamp(1, 16);
@@ -154,6 +168,9 @@ impl Core {
             inner.roles = settings.roles;
             inner.worker_disabled_plugins = settings.worker_disabled_plugins;
             inner.routing = settings.routing;
+            if let Some(playbooks) = playbooks {
+                inner.playbooks = playbooks;
+            }
             self.notify(&inner);
         }
         self.persist();

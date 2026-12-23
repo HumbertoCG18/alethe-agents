@@ -12,6 +12,10 @@ Notable user-facing changes to **Alethe** are documented here. The format is bas
 
 ### Added
 
+- **Playbook sets.** Preferences ▸ Playbooks switches between Alethe (original), Lab and your copy,
+  and the roles and rules in Orchestration follow the set from the next call on. The original is
+  never written. The official Alethe reads the same `alethe-playbooks.yaml`, so it follows your
+  choice, and saving there while Lab is in use turns the text into your copy.
 - **Sidebar icons in Appearance.** Preferences ▸ Appearance can show, hide and reorder the icons of
   both sidebars again, by dragging or with the arrow keys. Hiding an icon does not turn its feature
   off.

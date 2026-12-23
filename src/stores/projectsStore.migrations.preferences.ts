@@ -10,6 +10,7 @@ import {
   normalizeEnabledFeatures,
 } from '../lib/features'
 import { normalizeOrchestrationSettings } from '../lib/orchestrator/orchestrationSettings'
+import { normalizePlaybookSetRoles } from '../lib/orchestrator/playbookSets'
 import {
   LEGACY_VOICE_PREFERENCE_KEYS,
   recordLegacyGitFlag,
@@ -130,6 +131,7 @@ export function normalizePreferences(raw: LegacyPreferences | undefined): Prefer
     enabledFeatures: normalizeEnabledFeatures(raw),
     usageAccess: normalizeUsageAccess(raw?.usageAccess),
     orchestration: normalizeOrchestrationSettings(preferences.orchestration),
+    playbookSetRoles: normalizePlaybookSetRoles(preferences.playbookSetRoles),
     workersOnScreen: raw?.workersOnScreen === true,
     expandFocusedPane: raw?.expandFocusedPane === true,
     leftSidebarVisible: raw?.leftSidebarVisible ?? true,

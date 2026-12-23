@@ -39,6 +39,43 @@ describe('settings sync', () => {
     expect(setPreferences).toHaveBeenCalledWith({ sidebarIcons })
   })
 
+  it('collects, parses and applies the roles of each playbook set', async () => {
+    const playbookSetRoles = { lab: { roles: [], routing: { preset: 'custom', rules: [] } } }
+    const host = { preferences: () => ({ playbookSetRoles }), plugins: async () => [] }
+
+    const collected = await settingsScope.collect({ host } as unknown as ScopeContext)
+    expect(collected.preferences).toEqual({ playbookSetRoles })
+    expect(settingsScope.parse(payload({ playbookSetRoles }))?.preferences).toEqual({
+      playbookSetRoles,
+    })
+
+    const setPreferences = vi.fn()
+    await settingsScope.apply(
+      contextWith(setPreferences),
+      payload({ playbookSetRoles }),
+      payload({ playbookSetRoles: {} }),
+    )
+    expect(setPreferences).toHaveBeenCalledWith({ playbookSetRoles })
+  })
+
+  it('keeps both edits when two devices change the roles of different sets', () => {
+    const roles = (effort: string) => ({ roles: [{ name: 'reviewer', effort }] })
+    const sets = (lab: string, custom: string) =>
+      payload({ playbookSetRoles: { lab: roles(lab), custom: roles(custom) } })
+
+    const merged = settingsScope.merge(
+      sets('low', 'low'),
+      sets('high', 'low'),
+      sets('low', 'max'),
+      contextWith(vi.fn()),
+    )
+
+    expect(merged.preferences.playbookSetRoles).toEqual({
+      lab: roles('high'),
+      custom: roles('max'),
+    })
+  })
+
   it('applies a synced UI theme when the theme is fixed', async () => {
     const setPreferences = vi.fn()
     const fixed = { followSystem: false, light: 'min-light', dark: 'dracula' }

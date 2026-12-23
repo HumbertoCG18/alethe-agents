@@ -92,12 +92,21 @@ function OpenPreferencesModal() {
   const contentRef = useRef<HTMLDivElement>(null)
   const dialogRef = useRef<HTMLDivElement>(null)
   const playbooksGuard = useRef<PlaybooksGuard | null>(null)
-  const [leaving, setLeaving] = useState<{ go: () => void; canSave: boolean } | null>(null)
+  const [leaving, setLeaving] = useState<{
+    go: () => void
+    canSave: boolean
+    copyBlocked: boolean
+  } | null>(null)
   const [leaveSaving, setLeaveSaving] = useState(false)
+  // A dropdown that opened the dialog takes focus back a frame later; this takes it after that.
+  const focusCancel = useCallback((node: HTMLButtonElement | null) => {
+    if (node) window.requestAnimationFrame(() => node.focus())
+  }, [])
 
   const leave = useCallback((go: () => void) => {
     const guard = playbooksGuard.current
-    if (guard?.dirty()) setLeaving({ go, canSave: guard.canSave() })
+    if (guard?.dirty())
+      setLeaving({ go, canSave: guard.canSave(), copyBlocked: guard.copyBlocked() })
     else go()
   }, [])
 
@@ -333,6 +342,7 @@ function OpenPreferencesModal() {
           {page === 'playbooks' ? (
             <PlaybooksPage
               guard={playbooksGuard}
+              leave={leave}
               onOpenOrchestration={() => switchCategory('orchestration')}
             />
           ) : null}
@@ -343,7 +353,7 @@ function OpenPreferencesModal() {
         </Suspense>
       </ErrorBoundary>
     ),
-    [page, avatarUrl, initial, onManageAccounts, enabledCount, switchCategory, t],
+    [page, avatarUrl, initial, onManageAccounts, enabledCount, switchCategory, leave, t],
   )
 
   return (
@@ -498,10 +508,17 @@ function OpenPreferencesModal() {
               >
                 <h2 id="playbooks-leave-title">{t('playbooks.leaveTitle')}</h2>
                 <p id="playbooks-leave-body">
-                  {leaving.canSave ? t('playbooks.leaveBody') : t('playbooks.leaveBodyBlocked')}
+                  {t(
+                    leaving.canSave
+                      ? 'playbooks.leaveBody'
+                      : leaving.copyBlocked
+                        ? 'playbooks.copyExists'
+                        : 'playbooks.leaveBodyBlocked',
+                  )}
                 </p>
                 <div className={styles.leaveActions}>
                   <Button
+                    ref={focusCancel}
                     variant="link"
                     type="button"
                     disabled={leaveSaving}

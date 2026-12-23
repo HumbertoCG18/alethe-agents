@@ -6,7 +6,6 @@ import { agentLabel } from '../../../lib/agents/agentProviders'
 import { useT } from '../../../lib/i18n'
 import type { MessageKey } from '../../../lib/i18n/messages/en'
 import {
-  canFallBackToName,
   ROUTING_EFFORT_CLASSES,
   ROUTING_KINDS,
 } from '../../../lib/orchestrator/orchestrationSettings'
@@ -20,7 +19,6 @@ import type {
   RoutingRule,
   RoutingSettings,
 } from '../../../lib/types'
-import { useProjectsStore } from '../../../stores/projectsStore'
 import { ClaudeIcon, CodexIcon } from '../../icons/AgentIcons'
 import { Button } from '../../ui/Button'
 import { Dropdown } from '../../ui/Dropdown'
@@ -30,6 +28,7 @@ import { IconLabel } from '../../ui/IconLabel'
 import { Input } from '../../ui/Input'
 import { OptionCard, OptionCardIndicator, OptionCardText } from '../../ui/OptionCard'
 import { SettingRow, Switch } from './orchestration/rowControls'
+import { useOrchestrationSettings } from './orchestration/useOrchestrationSettings'
 import styles from './RoutingSection.module.css'
 
 const PRESET_LABEL: Record<Exclude<RoutingPresetId, 'custom'>, MessageKey> = {
@@ -106,8 +105,7 @@ const toggleValue = <T,>(list: T[], value: T): T[] =>
 
 export function RoutingSection() {
   const t = useT()
-  const settings = useProjectsStore((state) => state.preferences.orchestration)
-  const setPreferences = useProjectsStore((state) => state.setPreferences)
+  const { settings, save } = useOrchestrationSettings()
   // The rule list is long, so it stays folded until asked for.
   const [advancedOpen, setAdvancedOpen] = useState(false)
 
@@ -118,25 +116,13 @@ export function RoutingSection() {
   )
 
   const saveRouting = (patch: Partial<RoutingSettings>) =>
-    setPreferences({ orchestration: { ...settings, routing: { ...routing, ...patch } } })
+    save({ routing: { ...routing, ...patch } })
   // Any hand edit of the rules leaves the preset world behind.
   const saveRules = (rules: RoutingRule[]) => saveRouting({ rules, preset: 'custom' })
 
   const applyPreset = (presetId: Exclude<RoutingPresetId, 'custom'>) => {
     const next = applyRoutingPreset(presetId, settings.roles)
-    // Preset roles redefine names a kept role may fall back to, so revalidate fallbacks.
-    const roles = next.roles.map((role: OrchestrationRole) =>
-      role.fallback && !canFallBackToName(role, role.fallback, next.roles)
-        ? { ...role, fallback: null }
-        : role,
-    )
-    setPreferences({
-      orchestration: {
-        ...settings,
-        roles,
-        routing: { ...routing, rules: next.rules, preset: presetId },
-      },
-    })
+    save({ roles: next.roles, routing: { ...routing, rules: next.rules, preset: presetId } })
   }
 
   const patchRule = (id: string, patch: Partial<RoutingRule>) =>

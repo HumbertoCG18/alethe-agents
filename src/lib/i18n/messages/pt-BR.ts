@@ -4489,6 +4489,35 @@ export const ptBR: Record<MessageKey, string> = {
     'Suas alterações têm problemas e ainda não podem ser salvas. Descarte-as, ou cancele para corrigir.',
   'playbooks.leaveSave': 'Salvar e continuar',
   'playbooks.leaveDiscard': 'Descartar alterações',
+  'playbooks.setLabel': 'Conjunto de playbooks',
+  'playbooks.set.alethe': 'Alethe (original)',
+  'playbooks.set.lab': 'Lab',
+  'playbooks.set.custom': 'Minha cópia',
+  'playbooks.setHint.alethe':
+    'Vem com o Alethe e nunca é gravado. A sua primeira edição salva vira a Minha cópia.',
+  'playbooks.setHint.aletheWithCopy':
+    'Vem com o Alethe e nunca é gravado. Para editar, escolha Minha cópia.',
+  'playbooks.setHint.lab':
+    'Vem com o Alethe Dev. Se você editar, ele deixa de receber a versão nova.',
+  'playbooks.setHint.custom': 'O seu arquivo de playbooks.',
+  'playbooks.setLine': 'Conjunto de playbooks: {set}',
+  'playbooks.setUnreadable':
+    'Não foi possível ler o arquivo de playbooks. O que você editar aqui vai para o Alethe (original).',
+  'playbooks.setFailed': 'Não foi possível trocar o conjunto de playbooks',
+  'playbooks.setNotDelivered': 'Conjunto trocado, mas ainda não entregue',
+  'playbooks.setNotDeliveredBody':
+    'Os líderes seguem no conjunto anterior até a releitura, em até 30 segundos: {error}',
+  'playbooks.setKept': 'Uma cópia guardada antes foi mantida',
+  'playbooks.setChanged': 'O arquivo de playbooks mudou fora desta tela.',
+  'playbooks.copyExists':
+    'O Alethe (original) nunca é gravado e a Minha cópia já está guardada. Para editar, escolha Minha cópia.',
+  'playbooks.setMissing': 'Não há cópia sua guardada para trocar.',
+  'playbooks.notText': 'o arquivo não é um texto que o app consiga ler',
+  'playbooks.sourceLab': 'A skill planeja com os playbooks do Lab.',
+  'playbooks.resetLab': 'Restaurar o Lab que vem no app',
+  'playbooks.resetLabConfirm':
+    'Isso substitui o arquivo do Lab pelo que vem no app. O arquivo atual fica guardado ao lado como cópia .bak.',
+  'playbooks.resetLabConfirmButton': 'Substituir pelo Lab do app',
   'playbooks.newPlaybook': 'Novo playbook',
   'playbooks.newPlaybookName': 'Novo playbook',
   'playbooks.newCheck': 'A checagem passa',

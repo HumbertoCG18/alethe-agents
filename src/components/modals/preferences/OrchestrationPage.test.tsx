@@ -1,6 +1,7 @@
 import { act, fireEvent, render, screen, within } from '@testing-library/react'
 import { beforeEach, describe, expect, it, vi } from 'vitest'
 
+import { removeScopedStorage, writeScopedStorage } from '../../../lib/storageNamespace'
 import { orchestratorCodexModels } from '../../../lib/tauri/orchestrator'
 import {
   DEFAULT_ROUTER9_PREFERENCES,
@@ -8,6 +9,7 @@ import {
   type OrchestrationRole,
 } from '../../../lib/types'
 import { useProjectsStore } from '../../../stores/projectsStore'
+import { useUiStore } from '../../../stores/uiStore'
 import { OrchestrationPage } from './OrchestrationPage'
 
 vi.mock('../../../lib/tauri/orchestrator', () => ({
@@ -63,6 +65,40 @@ beforeEach(() => withRoles([]))
 
 // The Orchestration category of Preferences (#254).
 describe('OrchestrationPage', { timeout: 20_000 }, () => {
+  it('names the playbook set the roles and rules belong to', () => {
+    removeScopedStorage('playbooks.setChosen')
+    useUiStore.setState({ playbookSet: 'alethe' })
+    render(<OrchestrationPage />)
+    expect(screen.queryByText(/^Playbook set:/)).toBeNull()
+
+    act(() => useUiStore.setState({ playbookSet: 'lab' }))
+    expect(section('orchestration-roles').getByText('Playbook set: Lab')).toBeTruthy()
+    expect(section('orchestration-routing').getByText('Playbook set: Lab')).toBeTruthy()
+
+    writeScopedStorage('playbooks.setChosen', '1')
+    act(() => useUiStore.setState({ playbookSet: 'alethe' }))
+    expect(screen.getAllByText('Playbook set: Alethe (original)')).toHaveLength(2)
+
+    act(() => useUiStore.setState({ playbookSet: 'unreadable' }))
+    expect(screen.getAllByText(/goes to Alethe \(original\)/)).toHaveLength(2)
+
+    removeScopedStorage('playbooks.setChosen')
+    useUiStore.setState({ playbookSet: null })
+  })
+
+  it('still opens on the original when storage is blocked', () => {
+    useUiStore.setState({ playbookSet: 'alethe' })
+    const blocked = vi.spyOn(Storage.prototype, 'getItem').mockImplementation(() => {
+      throw new Error('blocked')
+    })
+
+    render(<OrchestrationPage />)
+
+    expect(screen.queryByText(/^Playbook set:/)).toBeNull()
+    blocked.mockRestore()
+    useUiStore.setState({ playbookSet: null })
+  })
+
   it('saves the bundled skill backend, strategy, and provider switching policy', () => {
     render(<OrchestrationPage />)
 

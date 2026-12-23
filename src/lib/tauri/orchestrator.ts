@@ -2,7 +2,7 @@ import { invoke } from '@tauri-apps/api/core'
 import { listen, type UnlistenFn } from '@tauri-apps/api/event'
 
 import type { AgentFitness } from '../agents/agentFitness'
-import type { OrchestrationRole, OrchestrationSettings, RuleSet } from '../types'
+import type { OrchestrationRole, OrchestrationSettings, PlaybookSet, RuleSet } from '../types'
 
 export type OrchestratorJobStatus =
   | 'queued'
@@ -230,14 +230,23 @@ export async function orchestratorSetConcurrency(limit: number): Promise<void> {
 
 /** The stamp of the last settings sent; it rises across reloads because it starts at the clock. */
 let lastApplySequence = 0
+let settingsQueue: Promise<void> = Promise.resolve()
+
+// One at a time: a later stamp overtaking an earlier call would have that call silently dropped.
+function sendStamped(command: string, args: Record<string, unknown>): Promise<void> {
+  lastApplySequence = Math.max(Date.now(), lastApplySequence + 1)
+  const sequence = lastApplySequence
+  const send = () => invoke<void>(command, { ...args, sequence })
+  settingsQueue = settingsQueue.then(send, send)
+  return settingsQueue
+}
 
 /**
  * Hands the roles and limits from Preferences to the orchestrator. The backend applies them off
  * the main thread, so each call carries a rising stamp and a late older one is dropped.
  */
 export async function orchestratorApplySettings(settings: OrchestrationSettings): Promise<void> {
-  lastApplySequence = Math.max(Date.now(), lastApplySequence + 1)
-  return invoke<void>('orchestrator_apply_settings', { settings, sequence: lastApplySequence })
+  return sendStamped('orchestrator_apply_settings', { settings })
 }
 
 /** A model the installed Codex offers, with the efforts it accepts. */
@@ -253,22 +262,36 @@ export async function orchestratorCodexModels(): Promise<CodexModelOption[]> {
 }
 
 export type SkillPlaybooks = {
-  text: string
+  /** null when the file is there but does not read as text. */
+  text: string | null
   path: string
   /** False while the skill still plans with its bundled playbooks. */
   custom: boolean
+  /** The set in force, read from the file itself. */
+  set: PlaybookSet
+  /** A copy of the user's own is in force or stored beside the file. */
+  hasCopy: boolean
+  /** Where a switch kept a stored copy it would otherwise have overwritten. */
+  kept: string | null
+  /** Fingerprint of the file as read; empty without a file. */
+  version: string
 }
 
-export async function orchestratorPlaybooks(): Promise<SkillPlaybooks> {
-  return invoke<SkillPlaybooks>('orchestrator_playbooks')
+/** Reads the playbooks file, first switching it to `select` when given. */
+export async function orchestratorPlaybooks(select?: PlaybookSet): Promise<SkillPlaybooks> {
+  return invoke<SkillPlaybooks>('orchestrator_playbooks', { select })
 }
 
-export async function orchestratorSavePlaybooks(text: string): Promise<SkillPlaybooks> {
-  return invoke<SkillPlaybooks>('orchestrator_save_playbooks', { text })
+/** `version` is the one the screen loaded; the backend refuses when the file changed since. */
+export async function orchestratorSavePlaybooks(
+  text: string,
+  version: string,
+): Promise<SkillPlaybooks> {
+  return invoke<SkillPlaybooks>('orchestrator_save_playbooks', { text, version })
 }
 
-export async function orchestratorResetPlaybooks(): Promise<SkillPlaybooks> {
-  return invoke<SkillPlaybooks>('orchestrator_reset_playbooks')
+export async function orchestratorResetPlaybooks(version: string): Promise<SkillPlaybooks> {
+  return invoke<SkillPlaybooks>('orchestrator_reset_playbooks', { version })
 }
 
 /**
@@ -370,6 +393,10 @@ export async function listenOrchestratorJobActivity(
   return listen<OrchestratorJobActivity>(JOB_ACTIVITY_EVENT, (event) => handler(event.payload))
 }
 
-export async function orchestratorSetPlaybooks(document: unknown): Promise<void> {
-  await invoke('orchestrator_set_playbooks', { document })
+/** With `settings`, the roles of the set travel with its playbooks, in one application. */
+export async function orchestratorSetPlaybooks(
+  document: unknown,
+  settings?: OrchestrationSettings,
+): Promise<void> {
+  return sendStamped('orchestrator_set_playbooks', { document, settings })
 }

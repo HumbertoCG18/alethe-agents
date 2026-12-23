@@ -4,6 +4,9 @@
 //! lives next to the UI instead of in a sidecar.
 
 mod board;
+mod playbook_sets;
+#[cfg(test)]
+mod playbook_sets_tests;
 pub(crate) mod setup;
 pub(crate) mod shell_host;
 mod skill_playbooks;
@@ -181,9 +184,42 @@ pub fn orchestrator_apply_settings(
     })
 }
 
-#[tauri::command]
-pub fn orchestrator_set_playbooks(state: tauri::State<'_, OrchestratorState>, document: Value) {
-    state.core.set_playbooks(document);
+/// The parsed playbooks. With `settings`, the roles of the set they belong to travel in the same
+/// call, so one set's roles never meet another's playbooks. The skill policy is not rewritten here,
+/// which keeps what an agent's `policy set` saved.
+#[tauri::command(async)]
+pub fn orchestrator_set_playbooks(
+    app: AppHandle,
+    state: tauri::State<'_, OrchestratorState>,
+    document: Value,
+    settings: Option<OrchestrationSettings>,
+    sequence: Option<u64>,
+) -> Result<(), String> {
+    apply_playbooks(&state.core, document, settings, sequence, || {
+        restore(&app, &state)
+    })
+}
+
+fn apply_playbooks(
+    core: &Core,
+    document: Value,
+    settings: Option<OrchestrationSettings>,
+    sequence: Option<u64>,
+    restore: impl FnOnce(),
+) -> Result<(), String> {
+    // Only settings carry a stamp: playbooks alone are never dropped as stale.
+    let sequence = settings.as_ref().and(sequence);
+    crate::orchestrator::setup::apply_in_order(sequence, || {
+        match settings {
+            Some(settings) => {
+                // Restored first, because applying settings writes the worker history.
+                restore();
+                core.apply_settings_with(settings, Some(document));
+            }
+            None => core.set_playbooks(document),
+        }
+        Ok(())
+    })
 }
 
 /// The Codex models and efforts the Orchestration settings offer for a role.

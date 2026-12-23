@@ -1,0 +1,40 @@
+.layout {
+  display: flex;
+  flex-direction: column;
+  height: 100%;
+  min-height: 0;
+}
+
+.bar {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 10px;
+  padding-bottom: 10px;
+}
+
+.select {
+  width: 220px;
+  max-width: 100%;
+}
+
+.hint,
+.line {
+  margin: 0;
+  color: var(--fg-muted);
+  font-size: 12px;
+  line-height: 1.5;
+}
+
+.hint {
+  flex: 1 1 240px;
+}
+
+.line {
+  margin-bottom: 10px;
+}
+
+.body {
+  flex: 1;
+  min-height: 0;
+}

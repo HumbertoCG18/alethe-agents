@@ -4,7 +4,16 @@ import { resolve } from 'node:path'
 import { describe, expect, it } from 'vitest'
 
 import { translate } from '../i18n'
-import { addPlaybook, attachDocs, deletePlaybook, duplicatePlaybook, tidyDoc } from './flowView'
+import { removeScopedStorage } from '../storageNamespace'
+import type { PlaybookSet } from '../types'
+import {
+  addPlaybook,
+  attachDocs,
+  deletePlaybook,
+  duplicatePlaybook,
+  saveLayout,
+  tidyDoc,
+} from './flowView'
 import { buildGraph, fitView, type RoleNode } from './graph'
 import { condLabel } from './labels'
 import { claudeLiveUsage, codexLiveUsage } from './liveUsage'
@@ -253,6 +262,35 @@ describe('playbooks state', () => {
     tidyDoc(state, wf)
     expect(state.layoutEdited).toBe(true)
     expect(isContentEdited(state)).toBe(false)
+  })
+
+  it('keeps the block positions of each playbook set apart', () => {
+    const keys = ['playbooks.layout', 'playbooks.layout.lab', 'playbooks.layout.custom']
+    keys.forEach(removeScopedStorage)
+    const direct = (set: PlaybookSet) => {
+      const state = createPlaybooksState(BUNDLED)
+      attachDocs(state, set)
+      const wf = state.workflows['playbook:direct']
+      if (wf.kind !== 'playbook' || !wf.doc) throw new Error('not a playbook')
+      return { wf, node: wf.doc.nodes[0] }
+    }
+    const moveTo = (set: PlaybookSet, x: number) => {
+      const { wf, node } = direct(set)
+      node.x = x
+      saveLayout(wf, set)
+    }
+    const placed = direct('alethe').node.x
+
+    moveTo('alethe', 901)
+    expect(direct('custom').node.x).toBe(901)
+    expect(direct('lab').node.x).toBe(placed)
+
+    moveTo('custom', 902)
+    moveTo('lab', 903)
+    expect([direct('alethe'), direct('custom'), direct('lab')].map((d) => d.node.x)).toEqual([
+      901, 902, 903,
+    ])
+    keys.forEach(removeScopedStorage)
   })
 
   it('switches to the live reading only while usage is untouched', () => {

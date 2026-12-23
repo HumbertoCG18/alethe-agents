@@ -102,15 +102,18 @@ fn the_bundled_playbooks_stand_in_until_the_person_saves_a_copy() {
     let path = scratch_playbooks();
     let read = read_playbooks(&path).expect("read");
     assert!(!read.custom);
-    assert_eq!(read.text, BUNDLED_PLAYBOOKS);
+    assert_eq!(read.text.as_deref(), Some(BUNDLED_PLAYBOOKS));
 
     let saved = write_playbooks(&path, "version: 1\nplaybooks: {}\n").expect("save");
     assert!(saved.custom);
-    assert_eq!(saved.text, "version: 1\nplaybooks: {}\n");
+    assert_eq!(saved.text.as_deref(), Some("version: 1\nplaybooks: {}\n"));
     assert!(!path.with_extension("yaml.tmp").exists());
 
     let again = write_playbooks(&path, "version: 1\nplaybooks: { a: {} }\n").expect("save");
-    assert_eq!(again.text, "version: 1\nplaybooks: { a: {} }\n");
+    assert_eq!(
+        again.text.as_deref(),
+        Some("version: 1\nplaybooks: { a: {} }\n")
+    );
     let _ = std::fs::remove_dir_all(path.parent().expect("parent"));
 }
 
@@ -119,8 +122,8 @@ fn resetting_playbooks_keeps_the_broken_copy_aside() {
     let path = scratch_playbooks();
     write_playbooks(&path, "playbooks: [unclosed\n").expect("save");
 
-    let reset = reset_playbooks(&path).expect("reset");
-    assert_eq!(reset.text, BUNDLED_PLAYBOOKS);
+    let reset = reset_playbooks(&path, BUNDLED_PLAYBOOKS).expect("reset");
+    assert_eq!(reset.text.as_deref(), Some(BUNDLED_PLAYBOOKS));
     assert_eq!(
         std::fs::read_to_string(path.with_extension("yaml.bak")).expect("backup"),
         "playbooks: [unclosed\n"

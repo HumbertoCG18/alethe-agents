@@ -1,3 +1,4 @@
+use std::ffi::OsString;
 use std::path::PathBuf;
 
 use serde_json::{json, Value};
@@ -10,10 +11,23 @@ const SKILL_POLICY_FILE: &str = "alethe-orchestrate.json";
 #[cfg(not(windows))]
 const SKILL_POLICY_FILE: &str = "orchestrate.json";
 const SKILL_POLICY_ENV: &str = "ALETHE_ORCHESTRATE_POLICY";
+#[cfg(windows)]
+pub(super) const HOME_ENV: &str = "USERPROFILE";
+#[cfg(not(windows))]
+pub(super) const HOME_ENV: &str = "HOME";
+
+/// A leading `~` as the skill's `expanduser()` reads it, so both open the same file. `~name` stays.
+pub(super) fn expand_home(configured: OsString) -> PathBuf {
+    let path = PathBuf::from(configured);
+    match (path.strip_prefix("~"), std::env::var_os(HOME_ENV)) {
+        (Ok(rest), Some(home)) => PathBuf::from(home).join(rest),
+        _ => path,
+    }
+}
 
 pub(super) fn skill_policy_path() -> Result<PathBuf, String> {
     if let Some(configured) = std::env::var_os(SKILL_POLICY_ENV).filter(|value| !value.is_empty()) {
-        return Ok(PathBuf::from(configured));
+        return Ok(expand_home(configured));
     }
     #[cfg(windows)]
     let base = std::env::var_os("APPDATA")

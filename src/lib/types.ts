@@ -6,6 +6,7 @@ import {
   DEFAULT_ROUTING_SETTINGS,
   type OrchestrationSettings,
   type OrchestratorShortcut,
+  type PlaybookSetRoles,
   type Router9Preferences,
   type RuleSet,
 } from './orchestration.types'
@@ -254,6 +255,7 @@ export type Preferences = {
   enabledFeatures: Record<FeatureId, boolean>
   /** Roles and limits for delegated workers, sent to the orchestrator. */
   orchestration: OrchestrationSettings
+  playbookSetRoles: PlaybookSetRoles
   // UI-only, so it stays out of `orchestration`, which is sent to the Rust core as-is.
   workersOnScreen: boolean
   // Gives the focused pane more room in the grid when five or more panes are on screen.
@@ -473,6 +475,7 @@ export const DEFAULT_PREFERENCES: Preferences = {
       preferredProvider: null,
     },
   },
+  playbookSetRoles: {},
   workersOnScreen: false,
   expandFocusedPane: false,
   playwrightBrowserMode: 'shared',

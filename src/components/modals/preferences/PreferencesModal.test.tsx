@@ -6,7 +6,11 @@ import { afterEach, beforeAll, beforeEach, describe, expect, it, vi } from 'vite
 
 import { settingsContributions } from '../../../lib/plugins'
 import { writeScopedStorage } from '../../../lib/storageNamespace'
-import { orchestratorPlaybooks, orchestratorSavePlaybooks } from '../../../lib/tauri'
+import {
+  orchestratorPlaybooks,
+  orchestratorSavePlaybooks,
+  type SkillPlaybooks,
+} from '../../../lib/tauri'
 import { useUiStore } from '../../../stores/uiStore'
 import { PreferencesModal } from './PreferencesModal'
 
@@ -43,6 +47,17 @@ const BUNDLED = readFileSync(
 )
 const PATH = 'C:/Users/me/alethe-playbooks.yaml'
 
+const file = (over: Partial<SkillPlaybooks> = {}): SkillPlaybooks => ({
+  text: BUNDLED,
+  path: PATH,
+  custom: false,
+  set: 'alethe',
+  hasCopy: false,
+  kept: null,
+  version: 'v1',
+  ...over,
+})
+
 beforeAll(() => {
   Element.prototype.scrollTo = vi.fn()
   Element.prototype.setPointerCapture = vi.fn()
@@ -50,12 +65,10 @@ beforeAll(() => {
 
 beforeEach(() => {
   writeScopedStorage('playbooks.mode', 'advanced')
-  vi.mocked(orchestratorPlaybooks).mockResolvedValue({ text: BUNDLED, path: PATH, custom: false })
-  vi.mocked(orchestratorSavePlaybooks).mockImplementation(async (text) => ({
-    text,
-    path: PATH,
-    custom: true,
-  }))
+  vi.mocked(orchestratorPlaybooks).mockReset().mockResolvedValue(file())
+  vi.mocked(orchestratorSavePlaybooks)
+    .mockReset()
+    .mockImplementation(async (text) => file({ text, custom: true, set: 'custom', hasCopy: true }))
 })
 
 afterEach(() => {
@@ -174,6 +187,51 @@ describe('PreferencesModal', { timeout: 20_000 }, () => {
 
     await waitFor(() => expect(useUiStore.getState().openModal).toBeNull())
     expect(orchestratorSavePlaybooks).toHaveBeenCalledTimes(1)
+  })
+
+  const switchToLab = () => {
+    fireEvent.click(screen.getByRole('button', { name: 'Playbook set' }))
+    fireEvent.click(screen.getByRole('option', { name: 'Lab' }))
+  }
+
+  it('asks before switching the playbook set over an edit, and cancel keeps it', async () => {
+    await openPlaybooks()
+    fireEvent.click(screen.getByRole('button', { name: 'New playbook' }))
+
+    switchToLab()
+    const dialog = screen.getByRole('alertdialog', { name: 'Unsaved playbook changes' })
+    const cancel = within(dialog).getByRole('button', { name: 'Cancel' })
+    await waitFor(() => expect(cancel).toHaveFocus())
+    fireEvent.click(cancel)
+
+    expect(orchestratorPlaybooks).not.toHaveBeenCalledWith('lab')
+    expect(screen.getByTitle('Unsaved changes')).toBeInTheDocument()
+  })
+
+  it.each([
+    ['Discard changes', 0],
+    ['Save and continue', 1],
+  ])('switches the playbook set after "%s"', async (answer, saves) => {
+    await openPlaybooks()
+    fireEvent.click(screen.getByRole('button', { name: 'New playbook' }))
+
+    switchToLab()
+    fireEvent.click(screen.getByRole('button', { name: answer }))
+
+    await waitFor(() => expect(orchestratorPlaybooks).toHaveBeenCalledWith('lab'))
+    expect(orchestratorSavePlaybooks).toHaveBeenCalledTimes(saves)
+  })
+
+  it('says why the original cannot be saved over a stored copy when leaving', async () => {
+    vi.mocked(orchestratorPlaybooks).mockResolvedValue(file({ hasCopy: true }))
+    await openPlaybooks()
+    fireEvent.click(screen.getByRole('button', { name: 'New playbook' }))
+
+    fireEvent.click(screen.getByText('Appearance'))
+    const dialog = screen.getByRole('alertdialog', { name: 'Unsaved playbook changes' })
+
+    expect(dialog).toHaveTextContent('My copy is already stored')
+    expect(within(dialog).getByRole('button', { name: 'Save and continue' })).toBeDisabled()
   })
 })
 

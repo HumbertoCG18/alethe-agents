@@ -32,6 +32,7 @@ import { writeScopedStorage } from '../../../../lib/storageNamespace'
 import { getClaudeUsage, type SkillPlaybooks } from '../../../../lib/tauri'
 import { getCachedCodexUsage } from '../../../../lib/usage/codexUsageCache'
 import { useProjectsStore } from '../../../../stores/projectsStore'
+import { useActiveOrchestration } from '../orchestration/useOrchestrationSettings'
 import { PlaybooksContext, type PlaybooksGuard } from './context'
 import { EditorScenarioBar } from './EditorScenarioBar'
 import { FlowCanvas } from './FlowCanvas'
@@ -73,7 +74,7 @@ export function PlaybooksEditor({
   const appliedTheme = useAppliedTheme(uiTheme)
   const claudeAccess = useProjectsStore((state) => state.preferences.usageAccess.claude)
   const codexAccess = useProjectsStore((state) => state.preferences.usageAccess.codex)
-  const orchestration = useProjectsStore((state) => state.preferences.orchestration)
+  const orchestration = useActiveOrchestration()
   const [s] = useState(initial)
   const synced = useRef<typeof orchestration | null>(null)
   if (synced.current !== orchestration) {
@@ -201,7 +202,8 @@ export function PlaybooksEditor({
     setInfo(false)
   }
 
-  const { saving, save } = usePlaybooksSave({ s, t, onSaved, bump, guard, escape })
+  const saveOptions = { s, file, t, onSaved, bump, guard, escape }
+  const { saving, save, copyBlocked, copyReason, fileNote } = usePlaybooksSave(saveOptions)
 
   const workflowButton = (w: Workflow) => {
     const Icon = WORKFLOW_ICONS[w.key] ?? Route
@@ -448,7 +450,7 @@ export function PlaybooksEditor({
                   </button>
                 </div>
                 <p className={styles.fileNote} title={file.path}>
-                  {file.custom ? t('playbooks.sourceCustom') : t('playbooks.sourceBundled')}
+                  {fileNote}
                 </p>
               </>
             )}
@@ -456,8 +458,8 @@ export function PlaybooksEditor({
               <button
                 type="button"
                 className={`${playbooksStyles.button} ${playbooksStyles.primary}`}
-                disabled={!edited || saving || blocked}
-                title={blocked ? t('playbooks.saveBlocked') : undefined}
+                disabled={!edited || saving || blocked || copyBlocked}
+                title={copyReason ?? (blocked ? t('playbooks.saveBlocked') : undefined)}
                 onClick={() => void save()}
               >
                 {saving ? t('playbooks.saving') : t('playbooks.save')}

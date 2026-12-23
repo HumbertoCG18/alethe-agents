@@ -46,6 +46,7 @@ export const SYNCED_PREFERENCE_KEYS = [
   'rightSidebarWidth',
   'customAgents',
   'orchestration',
+  'playbookSetRoles',
   'workerRuleSets',
   'orchestratorShortcuts',
 ] as const satisfies readonly (keyof Preferences)[]
@@ -57,6 +58,11 @@ const pickPreferences = (preferences: Preferences | Record<string, unknown>) => 
     if (source[key] !== undefined) out[key] = source[key]
   }
   return out
+}
+
+const setRolesOf = (payload: SettingsPayload | null) => {
+  const roles = payload?.preferences.playbookSetRoles
+  return isRecord(roles) ? roles : null
 }
 
 export const settingsScope: ScopeAdapter<SettingsPayload> = {
@@ -90,11 +96,22 @@ export const settingsScope: ScopeAdapter<SettingsPayload> = {
   },
 
   merge(base, local, remote) {
+    const preferences = mergeFields(
+      base?.preferences ?? null,
+      local.preferences,
+      remote.preferences,
+      { absentIsNoOpinion: true },
+    )
+    // One key holds the roles of every set, and two devices may have edited different ones.
+    const [baseSets, localSets, remoteSets] = [base, local, remote].map(setRolesOf)
+    if (localSets && remoteSets) {
+      preferences.playbookSetRoles = mergeFields(baseSets, localSets, remoteSets, {
+        absentIsNoOpinion: true,
+      })
+    }
     return {
       format: SYNC_FORMAT,
-      preferences: mergeFields(base?.preferences ?? null, local.preferences, remote.preferences, {
-        absentIsNoOpinion: true,
-      }),
+      preferences,
       plugins: mergeFields(base?.plugins ?? null, local.plugins, remote.plugins, {
         absentIsNoOpinion: true,
       }),

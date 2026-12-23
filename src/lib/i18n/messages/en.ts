@@ -4433,6 +4433,35 @@ export const en = {
     'Your playbook changes have problems and cannot be saved yet. Discard them, or cancel to fix them.',
   'playbooks.leaveSave': 'Save and continue',
   'playbooks.leaveDiscard': 'Discard changes',
+  'playbooks.setLabel': 'Playbook set',
+  'playbooks.set.alethe': 'Alethe (original)',
+  'playbooks.set.lab': 'Lab',
+  'playbooks.set.custom': 'My copy',
+  'playbooks.setHint.alethe':
+    'Comes with Alethe and is never written. Your first saved edit becomes My copy.',
+  'playbooks.setHint.aletheWithCopy':
+    'Comes with Alethe and is never written. To edit, choose My copy.',
+  'playbooks.setHint.lab':
+    'Comes with Alethe Dev. If you edit it, it stops receiving the new version.',
+  'playbooks.setHint.custom': 'Your playbooks file.',
+  'playbooks.setLine': 'Playbook set: {set}',
+  'playbooks.setUnreadable':
+    'The playbooks file could not be read. What you edit here goes to Alethe (original).',
+  'playbooks.setFailed': 'Could not switch the playbook set',
+  'playbooks.setNotDelivered': 'Set switched, but not delivered yet',
+  'playbooks.setNotDeliveredBody':
+    'Leads keep the previous set until the next read, within 30 seconds: {error}',
+  'playbooks.setKept': 'An earlier stored copy was kept',
+  'playbooks.setChanged': 'The playbooks file was changed outside this screen.',
+  'playbooks.copyExists':
+    'Alethe (original) is never written and My copy is already stored. To edit, choose My copy.',
+  'playbooks.setMissing': 'There is no stored copy of yours to switch to.',
+  'playbooks.notText': 'the file is not text the app can read',
+  'playbooks.sourceLab': 'The skill plans with the Lab playbooks.',
+  'playbooks.resetLab': 'Reset to the bundled Lab',
+  'playbooks.resetLabConfirm':
+    'This replaces the Lab file with the one that comes with the app. The current file is kept next to it as a .bak copy.',
+  'playbooks.resetLabConfirmButton': 'Replace with the bundled Lab',
   'playbooks.newPlaybook': 'New playbook',
   'playbooks.newPlaybookName': 'New playbook',
   'playbooks.newCheck': 'Check passes',

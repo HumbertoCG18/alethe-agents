@@ -3,6 +3,7 @@ import { create } from 'zustand'
 /** The Todo plugin's view. The sidebar falls back when it is not installed. */
 const TODOS_VIEW_ID = 'todos'
 
+import type { KnownPlaybookSet } from '../lib/orchestrator/playbookSets'
 import { basename } from '../lib/platform/paths'
 import type { UpdateInfo } from '../lib/platform/updater'
 import {
@@ -105,6 +106,8 @@ type UiState = {
   antigravityUsage: AntigravityUsage | null
   kimiUsage: KimiUsage | null
   openrouterUsage: OpenRouterUsage | null
+  /** The playbook set in force; null until first read. Written only by `usePlaybooksSync`. */
+  playbookSet: KnownPlaybookSet
 
   focusedTerminalId: string | null
   /**
@@ -174,6 +177,7 @@ type UiState = {
   setAntigravityUsage: (value: AntigravityUsage | null) => void
   setKimiUsage: (value: KimiUsage | null) => void
   setOpenRouterUsage: (value: OpenRouterUsage | null) => void
+  setPlaybookSet: (value: KnownPlaybookSet) => void
   setFocusedTerminal: (id: string | null) => void
   requestPaneFocus: (terminalId: string) => void
   requestPaneFlash: (terminalId: string) => void
@@ -230,6 +234,7 @@ export const useUiStore = create<UiState>((set) => ({
   antigravityUsage: null,
   kimiUsage: null,
   openrouterUsage: null,
+  playbookSet: null,
   focusedTerminalId: null,
   keptAlivePaneIds: [],
   mountedPaneIds: [],
@@ -285,6 +290,7 @@ export const useUiStore = create<UiState>((set) => ({
   setAntigravityUsage: (value) => set({ antigravityUsage: value }),
   setKimiUsage: (value) => set({ kimiUsage: value }),
   setOpenRouterUsage: (value) => set({ openrouterUsage: value }),
+  setPlaybookSet: (value) => set({ playbookSet: value }),
   setFocusedTerminal: (id) => set({ focusedTerminalId: id }),
   requestPaneFocus: (terminalId) => set({ focusRequest: { terminalId, ts: Date.now() } }),
   requestPaneFlash: (terminalId) => set({ focusFlash: { terminalId, ts: Date.now() } }),

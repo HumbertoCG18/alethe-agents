@@ -36,6 +36,9 @@ Mac synced through: `v1.7.0` (`80e44a3`)
 
 ## Unreleased
 
+- `skip` (fork only) · `contract` · feat(prefs): switch the orchestration playbooks between Alethe, Lab and your copy
+  - Files: `src-tauri/src/orchestrator/playbook_sets.rs`, `src/lib/orchestrator/playbookSets.ts`, `src/components/modals/preferences/playbooks/PlaybookSetBar.tsx`
+  - Contract: the live `alethe-playbooks.yaml` names its set (first line `# alethe-set: lab [sha256]` for the Lab), sets not in use wait beside it as `alethe-playbooks.<lab|custom>.yaml`, and `preferences.playbookSetRoles = { lab?, custom? }` (each `{ roles, routing }`) is persisted and synced.
 - `skip` (fork only) · `contract` · feat(prefs): bring back showing, hiding and reordering the sidebar icons
   - Files: `src/lib/sidebar/sidebarIcons.ts`, `src/components/modals/preferences/appearance/SidebarIconsSettings.tsx`, `src/lib/sync/scopes/settings.ts`
   - Contract: `preferences.sidebarIcons = { left: string[], right: string[], hidden: string[] }`, persisted and synced.

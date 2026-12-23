@@ -162,3 +162,11 @@ export const DEFAULT_ROUTING_SETTINGS: RoutingSettings = {
   allowOpusOnDeep: true,
   onBothCritical: 'ask',
 }
+
+/** Which playbooks the skill file holds: the bundled original, the Lab set or the user's copy. */
+export type PlaybookSet = 'alethe' | 'lab' | 'custom'
+
+/** The roles and rules a set keeps apart from the original's; absent until first edited. */
+export type PlaybookSetRoles = Partial<
+  Record<Exclude<PlaybookSet, 'alethe'>, Pick<OrchestrationSettings, 'roles' | 'routing'>>
+>

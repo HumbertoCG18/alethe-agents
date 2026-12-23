@@ -1,5 +1,6 @@
 import type { ReactElement } from 'react'
 
+import { PlaybookSetLine } from '../playbooks/PlaybookSetBar'
 import { RoutingSection } from '../RoutingSection'
 import type { OrchestrationSectionId } from './orchestration.constants'
 import { RolesSettings } from './RolesSettings'
@@ -18,8 +19,18 @@ export function OrchestrationSectionBody({ id, onOpenPlaybooks }: Props): ReactE
     case 'strategy':
       return <StrategySettings onOpenPlaybooks={onOpenPlaybooks} />
     case 'roles':
-      return <RolesSettings />
+      return (
+        <>
+          <PlaybookSetLine />
+          <RolesSettings />
+        </>
+      )
     case 'routing':
-      return <RoutingSection />
+      return (
+        <>
+          <PlaybookSetLine />
+          <RoutingSection />
+        </>
+      )
   }
 }

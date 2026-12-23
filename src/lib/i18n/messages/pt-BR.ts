@@ -607,6 +607,14 @@ export const ptBR: Record<MessageKey, string> = {
   'prefs.aiMemoryServiceDesc':
     'Instale o serviço local de memória, inicie ou pare-o e veja o que ele já armazenou.',
   'prefs.categoryAppearanceDesc': 'Personalize as cores e a escala da interface.',
+  'prefs.sidebarLeft': 'Barra lateral esquerda',
+  'prefs.sidebarRight': 'Barra lateral direita',
+  'prefs.sidebarDesc':
+    'Arraste um ícone, ou use as setas na alça dele, para reordenar. Em qual barra um painel de plugin abre é definido acima, em Layout.',
+  'prefs.sidebarIconMove': 'Mover {name}',
+  'prefs.sidebarIconMoveHint':
+    'Arraste, ou pressione as setas para cima e para baixo, para reordenar',
+  'prefs.sidebarIconLocked': 'Sempre visível, para o app continuar acessível',
   'prefs.categoryRemoteControl': 'Controle remoto',
   'prefs.categoryRemoteControlDesc':
     'Gerencie acesso LAN, políticas de segurança e dispositivos conectados.',
@@ -1713,6 +1721,7 @@ export const ptBR: Record<MessageKey, string> = {
   'rightSidebar.backToTodo': 'Voltar para Todo',
   'rightSidebar.markdownError': 'Não foi possível carregar o Markdown',
   'rightSidebar.navigation': 'Navegação da sidebar direita',
+  'rightSidebar.configure': 'Configurar barra lateral',
   'rightSidebar.todoTab': 'Todo',
   'rightSidebar.markdownTab': 'Markdown',
   'rightSidebar.gsdSyncTab': 'GSD Sync',

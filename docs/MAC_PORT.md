@@ -36,6 +36,9 @@ Mac synced through: `v1.7.0` (`80e44a3`)
 
 ## Unreleased
 
+- `skip` (fork only) · `contract` · feat(prefs): bring back showing, hiding and reordering the sidebar icons
+  - Files: `src/lib/sidebar/sidebarIcons.ts`, `src/components/modals/preferences/appearance/SidebarIconsSettings.tsx`, `src/lib/sync/scopes/settings.ts`
+  - Contract: `preferences.sidebarIcons = { left: string[], right: string[], hidden: string[] }`, persisted and synced.
 - `pending` · `ui` · feat(prefs): show the app icon on the About page and drop the knight mark
   - Files: `src/components/modals/preferences/AboutPage.tsx`, `src/components/modals/preferences/AboutPage.module.css`
   - Mac port: the About page shows the app icon chosen in Appearance (32 px, rounded) next to the version. The white knight mark (`alethe-mark.svg`, `alethe-loading-mark.png`) is no longer part of the app; drop it wherever the Mac app uses it.

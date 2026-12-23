@@ -12,6 +12,9 @@ Notable user-facing changes to **Alethe** are documented here. The format is bas
 
 ### Added
 
+- **Sidebar icons in Appearance.** Preferences ▸ Appearance can show, hide and reorder the icons of
+  both sidebars again, by dragging or with the arrow keys. Hiding an icon does not turn its feature
+  off.
 - **Message outline in chat.** A long chat shows one short line per message you sent along its right
   edge, with the one you are reading drawn longer. Hovering shows the messages, and clicking one
   scrolls straight to it. It hides in narrow panes.

@@ -8,6 +8,7 @@ import {
   useContributions,
 } from '../plugins'
 import { resolveViewSide, type ViewPlacements } from '../plugins/placement'
+import { contributedSidebarViews } from './sidebarIcons'
 
 export { resolveViewSide, type ViewPlacements }
 
@@ -16,7 +17,7 @@ function bySide(
   placements: ViewPlacements | undefined,
   side: SidebarSide,
 ): SidebarTabContribution[] {
-  return views
+  return contributedSidebarViews(views)
     .filter((view) => resolveViewSide(view, placements) === side)
     .sort((a, b) => (a.order ?? 0) - (b.order ?? 0))
 }

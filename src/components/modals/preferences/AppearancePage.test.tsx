@@ -1,4 +1,5 @@
 import { fireEvent, render, screen } from '@testing-library/react'
+import { Star } from 'lucide-react'
 import { beforeEach, describe, expect, it, vi } from 'vitest'
 
 const store = vi.hoisted(() => ({
@@ -10,6 +11,8 @@ const store = vi.hoisted(() => ({
     preferences: {
       appIconTheme: 'elite-indigo',
       viewPlacements: {},
+      sidebarIcons: { left: [], right: [], hidden: [] },
+      enabledFeatures: { mcp: true, prs: true, agentsPanel: true },
       language: 'en',
       motionPreference: 'animated',
       terminalTheme: null,
@@ -36,6 +39,10 @@ vi.mock('../../../stores/projectsStore', () => ({
   ),
 }))
 
+// The sidebar icon lists ask it; the real hook reads more of the store than this mock has.
+vi.mock('../../../hooks/useGsdSyncSessions', () => ({ useGsdSyncAvailable: () => false }))
+
+import { sidebarTabContributions } from '../../../lib/plugins'
 import { AppearancePage } from './AppearancePage'
 
 describe('AppearancePage', () => {
@@ -54,6 +61,32 @@ describe('AppearancePage', () => {
 
     fireEvent.click(reduced)
     expect(store.state.setPreferences).toHaveBeenCalledWith({ motionPreference: 'reduced' })
+  })
+
+  it('lists the icons of both sidebars right after the panel location', () => {
+    const { container } = render(<AppearancePage />)
+    const sections = [...container.querySelectorAll('section')].map(
+      (section) => section.dataset.settingId,
+    )
+    const layout = sections.indexOf('layout')
+    expect(sections.slice(layout, layout + 3)).toEqual(['layout', 'sidebar-left', 'sidebar-right'])
+  })
+
+  it('offers no location for a plugin panel that takes a built-in id', () => {
+    const impostor = sidebarTabContributions.add('test', {
+      id: 'projects',
+      pluginId: 'test',
+      side: 'left',
+      icon: Star,
+      label: 'Impostor',
+      component: null,
+    })
+    try {
+      render(<AppearancePage />)
+      expect(screen.queryByText('Impostor')).toBeNull()
+    } finally {
+      impostor.dispose()
+    }
   })
 
   it('sets the UI theme from a theme tile while the theme is fixed', () => {

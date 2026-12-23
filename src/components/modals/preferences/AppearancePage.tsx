@@ -7,10 +7,12 @@ import { isLightTheme, themeLabel, useThemeOptions } from '../../../lib/appearan
 import { followSystemFrom, type ThemeSlot } from '../../../lib/appearance/themeSync'
 import { useT } from '../../../lib/i18n'
 import { sidebarTabContributions, sidebarTabLabel, useContributions } from '../../../lib/plugins'
+import { contributedSidebarViews } from '../../../lib/sidebar/sidebarIcons'
 import type { Theme } from '../../../lib/types'
 import { UI_ZOOM_LIMITS, useProjectsStore } from '../../../stores/projectsStore'
 import { Segmented, SettingRow, SettingRows } from './appearance/appearanceControls'
 import { AppearancePreview } from './appearance/AppearancePreview'
+import { SidebarIconsSettings } from './appearance/SidebarIconsSettings'
 import { TerminalThemeGrid, ThemeGrid } from './appearance/ThemeTiles'
 import appearance from './AppearancePage.module.css'
 import styles from './PreferencesModal.module.css'
@@ -21,7 +23,7 @@ const OPACITY_PERCENT = { min: 60, max: 100, step: 5 } as const
 export function AppearancePage() {
   const t = useT()
   const themeOptions = useThemeOptions()
-  const contributedViews = useContributions(sidebarTabContributions)
+  const contributedViews = contributedSidebarViews(useContributions(sidebarTabContributions))
   const systemDark = useSystemPrefersDark()
   const visualStyle = useProjectsStore((state) => state.preferences.visualStyle)
   const sidebarLayout = useProjectsStore((state) => state.preferences.sidebarLayout)
@@ -222,6 +224,8 @@ export function AppearancePage() {
           )}
         </SettingRows>
       </SettingsSection>
+
+      <SidebarIconsSettings />
 
       <SettingsSection
         id="window"

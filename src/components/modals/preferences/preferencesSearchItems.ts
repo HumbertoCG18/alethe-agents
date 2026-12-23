@@ -78,6 +78,14 @@ export function buildSearchItems(
       description: t('prefs.viewPlacementDesc'),
       keywords: 'git source control plugin view sidebar esquerda direita left right',
     },
+    ...(['left', 'right'] as const).map((side) => ({
+      category: 'appearance' as const,
+      target: `sidebar-${side}`,
+      label: t(side === 'left' ? 'prefs.sidebarLeft' : 'prefs.sidebarRight'),
+      description: t('prefs.sidebarDesc'),
+      keywords:
+        'sidebar icons icon show hide reorder barra lateral ícones ícone mostrar ocultar esconder reordenar 侧边栏 图标 显示 隐藏 排序 顺序',
+    })),
     {
       category: 'features',
       target: 'optional-features',

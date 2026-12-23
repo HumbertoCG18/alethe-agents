@@ -22,6 +22,7 @@ export const SYNCED_PREFERENCE_KEYS = [
   'alwaysStartUnrestricted',
   'topbarStyle',
   'viewPlacements',
+  'sidebarIcons',
   'discordRichPresenceEnabled',
   'topbarShowClaudeUsage',
   'topbarShowCodexUsage',

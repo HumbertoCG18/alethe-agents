@@ -1,7 +1,16 @@
 import { invoke } from '@tauri-apps/api/core'
 
-import { withUsageAccess } from '../usageAccess'
+import { withUsageAccess } from '../usage/usageAccess'
 import type { ModelCost } from './sessions'
+
+export type KimiUsage = {
+  status: 'ready' | 'no_auth' | 'unavailable'
+  windows: { label: string; used_percent: number; resets_at: string }[]
+}
+
+export function getKimiUsage(): Promise<KimiUsage> {
+  return withUsageAccess('kimi', () => invoke<KimiUsage>('get_kimi_usage'))
+}
 
 export type ClaudeUsageWindow = {
   utilization: number
@@ -18,16 +27,10 @@ export type ClaudeModelLimit = {
 export type ClaudeUsage = {
   five_hour: ClaudeUsageWindow
   seven_day: ClaudeUsageWindow
+  seven_day_opus: ClaudeUsageWindow
   model_limits?: ClaudeModelLimit[]
 }
 
-/** Why a Claude usage read failed; `retryAt` (epoch ms) ends a rate-limit back-off. */
-export type ClaudeUsageFailure = {
-  kind: 'no_token' | 'rate_limited' | 'unauthorized' | 'offline' | 'unavailable'
-  retryAt?: number
-}
-
-/** Rejects with `kind[:status[:retry_after_secs]]`, read by `claudeUsageCache`. */
 export async function getClaudeUsage(): Promise<ClaudeUsage> {
   return withUsageAccess('claude', () => invoke<ClaudeUsage>('get_claude_usage'))
 }
@@ -70,50 +73,111 @@ export async function getCodexUsage(): Promise<CodexUsage> {
   return withUsageAccess('codex', () => invoke<CodexUsage>('get_codex_usage'))
 }
 
-/** Account-wide token activity, the Overview of Codex's own `/usage`. */
-export type CodexAccountStats = {
-  lifetime_tokens: number | null
-  peak_daily_tokens: number | null
-  longest_turn_secs: number | null
-  current_streak_days: number | null
-  longest_streak_days: number | null
-}
-
-export async function getCodexAccountStats(): Promise<CodexAccountStats> {
-  return withUsageAccess('codex', () => invoke<CodexAccountStats>('get_codex_account_stats'))
-}
-
 export async function consumeCodexResetCredit(creditId?: string): Promise<CodexUsage> {
   return withUsageAccess('codex', () =>
     invoke<CodexUsage>('consume_codex_reset_credit', { creditId }),
   )
 }
 
-/** One window (`5h` or `weekly`) of one quota group, as `agy /usage` reports it. */
 export type AntigravityQuotaBucket = {
   label: string
   models: string[]
-  window: string
   used_percent: number
   remaining_percent: number
   resets_at: string
 }
 
 export type AntigravityUsage = {
-  status: 'ready' | 'no_cli' | 'unavailable'
+  status: 'ready' | 'no_cli' | 'no_auth' | 'unavailable'
   cli_path: string
   used_percent: number
   rate_limited: boolean
   buckets: AntigravityQuotaBucket[]
 }
 
-/** Display name of a bucket, such as `gemini · week`; `week` is the localized weekly label. */
-export function antigravityBucketName(bucket: AntigravityQuotaBucket, week: string): string {
-  return `${bucket.label.toLowerCase()} · ${bucket.window === 'weekly' ? week : bucket.window}`
-}
-
 export async function getAntigravityUsage(): Promise<AntigravityUsage> {
   return withUsageAccess('antigravity', () => invoke<AntigravityUsage>('get_antigravity_usage'))
+}
+
+/** Account balance; read only with an OpenRouter management key. */
+export type OpenRouterAccount = {
+  total_credits: number
+  total_usage: number
+  remaining: number
+  used_percent: number
+}
+
+/** The stored API key's own spend and cap. `limit` is null for a key with no cap. */
+export type OpenRouterKeyUsage = {
+  label: string
+  usage: number
+  usage_daily: number
+  usage_weekly: number
+  usage_monthly: number
+  limit: number | null
+  limit_remaining: number | null
+  limit_reset: string | null
+  is_free_tier: boolean
+}
+
+/** The budget that blocks the API key's requests first (guardrail, workspace or key limit). */
+export type OpenRouterBudget = {
+  limit_usd: number
+  spend_usd: number
+  remaining_usd: number
+  reset_interval: string | null
+  resets_at: string | null
+}
+
+export type OpenRouterModelSpend = { model: string; usage: number; requests: number }
+
+/** The last 30 completed UTC days; read only with a management key. */
+export type OpenRouterActivity = {
+  spend_7d: number
+  spend_30d: number
+  requests_30d: number
+  daily: { date: string; usage: number }[]
+  top_models: OpenRouterModelSpend[]
+}
+
+/** The tightest known cap: whichever of account, key limit and budget has the least left. */
+export type OpenRouterHeadline = {
+  source: 'account' | 'key' | 'budget'
+  used_percent: number
+  remaining_usd: number
+  total_usd: number
+}
+
+export type OpenRouterFetchError = 'auth' | 'network' | 'other'
+
+export type OpenRouterUsage = {
+  status: 'ready' | 'no_key' | 'unavailable'
+  has_api_key: boolean
+  has_management_key: boolean
+  key_error: OpenRouterFetchError | null
+  management_error: OpenRouterFetchError | null
+  account: OpenRouterAccount | null
+  key: OpenRouterKeyUsage | null
+  budget: OpenRouterBudget | null
+  activity: OpenRouterActivity | null
+  headline: OpenRouterHeadline | null
+  /** Average spend per day over the last 7 days, in USD. */
+  daily_burn_usd: number | null
+  /** How long the headline balance lasts at `daily_burn_usd`. */
+  days_left: number | null
+}
+
+export async function getOpenRouterUsage(): Promise<OpenRouterUsage> {
+  return withUsageAccess('openrouter', () => invoke<OpenRouterUsage>('get_openrouter_usage'))
+}
+
+/** Saves a management key after OpenRouter confirms it is one; it never leaves the keychain. */
+export async function setOpenRouterManagementKey(key: string): Promise<void> {
+  return invoke<void>('openrouter_set_management_key', { key })
+}
+
+export async function deleteOpenRouterManagementKey(): Promise<void> {
+  return invoke<void>('openrouter_delete_management_key')
 }
 
 export type ModelRate = {

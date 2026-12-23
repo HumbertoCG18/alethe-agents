@@ -1,0 +1,259 @@
+.stack {
+  composes: stack from './settingsLayout.module.css';
+}
+
+.identity {
+  display: flex;
+  align-items: center;
+  gap: 12px;
+  min-width: 0;
+}
+
+.appMark {
+  width: 32px;
+  height: 32px;
+  flex-shrink: 0;
+  border-radius: var(--radius-md);
+  object-fit: cover;
+}
+
+.creatorCard {
+  composes: row from './settingsLayout.module.css';
+}
+
+.creatorPhoto {
+  width: 56px;
+  height: 56px;
+  flex-shrink: 0;
+  object-fit: cover;
+  border: 1px solid var(--border-soft);
+  border-radius: 50%;
+}
+
+.creatorCopy {
+  display: flex;
+  flex-direction: column;
+  gap: 2px;
+  min-width: 0;
+}
+
+.creatorCopy strong {
+  color: var(--fg);
+  font-size: 14px;
+}
+
+.creatorCopy span {
+  color: var(--fg-muted);
+  font-size: 11px;
+}
+
+.creatorCopy p {
+  margin: 4px 0 0;
+  color: var(--text-secondary);
+  font-size: 12px;
+}
+
+.linkRow {
+  composes: actions from './settingsLayout.module.css';
+
+  flex-wrap: wrap;
+}
+
+.linkRow svg {
+  color: var(--fg-muted);
+}
+
+.note {
+  margin: 0;
+  color: var(--fg-muted);
+  font-size: 12px;
+}
+
+.releaseList {
+  margin: 0;
+  padding: 0;
+  list-style: none;
+  border: 1px solid var(--border-soft);
+  border-radius: var(--radius-md);
+  overflow: hidden;
+}
+
+.releaseItem {
+  background: var(--bg-sunken);
+}
+
+.releaseItem + .releaseItem {
+  border-top: 1px solid var(--border-soft);
+}
+
+.releaseRow {
+  composes: row from './settingsLayout.module.css';
+}
+
+.releaseMeta {
+  display: flex;
+  align-items: baseline;
+  gap: 10px;
+  min-width: 0;
+  flex-wrap: wrap;
+}
+
+.releaseVersion {
+  color: var(--fg);
+  font-size: 13px;
+  font-weight: 600;
+  font-variant-numeric: tabular-nums;
+}
+
+.releaseDate {
+  color: var(--fg-muted);
+  font-size: 11px;
+}
+
+.confirm {
+  display: flex;
+  flex-direction: column;
+  gap: 10px;
+  margin: 0 12px 12px;
+  padding: 12px;
+  background: var(--panel);
+  border: 1px solid var(--border-strong);
+  border-radius: var(--radius-md);
+}
+
+.confirmText {
+  display: flex;
+  align-items: flex-start;
+  gap: 8px;
+  margin: 0;
+  color: var(--fg);
+  font-size: 12px;
+  line-height: 1.5;
+}
+
+.confirmText svg {
+  flex-shrink: 0;
+  margin-top: 1px;
+  color: var(--status-waiting);
+}
+
+.confirmActions {
+  composes: actions from './settingsLayout.module.css';
+
+  flex-wrap: wrap;
+  align-items: center;
+}
+
+.infoList {
+  margin: 0;
+  border: 1px solid var(--border-soft);
+  border-radius: var(--radius-md);
+  overflow: hidden;
+}
+
+.infoRow {
+  composes: row from './settingsLayout.module.css';
+
+  font-size: 12px;
+}
+
+.infoRow + .infoRow {
+  border-top: 1px solid var(--border-soft);
+}
+
+.infoRow dt {
+  color: var(--fg-muted);
+}
+
+.infoRow dd {
+  margin: 0;
+  min-width: 0;
+  max-width: 100%;
+  margin-inline-start: auto;
+}
+
+.creatorCopy,
+.releaseMeta {
+  overflow-wrap: anywhere;
+}
+.infoRow button {
+  max-width: 100%;
+  overflow-wrap: anywhere;
+  text-align: end;
+}
+
+.versionCard {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  padding: 12px 14px;
+  border: 1px solid var(--border-soft);
+  border-radius: var(--radius-md);
+  background: var(--bg-sunken);
+}
+.versionCardCopy {
+  display: flex;
+  flex-direction: column;
+  gap: 2px;
+}
+.versionCardCopy strong {
+  font-size: 14px;
+}
+.versionCardCopy span {
+  color: var(--fg-muted);
+  font-size: 11px;
+}
+.versionCardNumber {
+  color: var(--fg);
+  font-size: 15px;
+  font-weight: 700;
+  font-variant-numeric: tabular-nums;
+}
+
+.updateBlock {
+  display: flex;
+  flex-direction: column;
+  gap: 10px;
+}
+.updateAvailable {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  font-size: 13px;
+}
+.updateAvailable svg {
+  flex-shrink: 0;
+  color: var(--status-working);
+}
+.updateNotes {
+  max-height: 160px;
+  padding: 8px 10px;
+  overflow-y: auto;
+  color: var(--fg-muted);
+  background: var(--bg-sunken);
+  border: 1px solid var(--border-soft);
+  border-radius: var(--radius-sm);
+  font-size: 12px;
+  white-space: pre-wrap;
+}
+.updateProgress {
+  height: 6px;
+  overflow: hidden;
+  background: var(--bg-sunken);
+  border-radius: 3px;
+}
+.updateProgressBar {
+  height: 100%;
+  background: var(--accent);
+  transition: none;
+}
+.updateCheckedNote {
+  color: var(--fg-muted);
+  font-size: 12px;
+}
+.updateError {
+  margin-top: 8px;
+  color: var(--status-offline);
+  font-size: 12px;
+  word-break: break-word;
+}

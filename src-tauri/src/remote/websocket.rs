@@ -8,7 +8,8 @@ use std::time::{Duration, Instant};
 
 use tauri::{AppHandle, Emitter};
 use tungstenite::handshake::server::{ErrorResponse, Request, Response};
-use tungstenite::{accept_hdr, Message};
+use tungstenite::protocol::WebSocketConfig;
+use tungstenite::{accept_hdr_with_config, Message};
 
 use crate::pty::PtySessions;
 
@@ -55,43 +56,8 @@ pub(crate) fn run_websocket(
     }
 }
 
-/// Sends what was queued for device `id`, checking before every send that
-/// the device may still receive. Once it may not, the queue is dropped unsent
-/// and only the reason goes out; returns false, as the socket has to close.
-fn flush_queue(
-    hub: &RemoteHub,
-    id: usize,
-    rx: &mpsc::Receiver<String>,
-    mut send: impl FnMut(String) -> bool,
-) -> bool {
-    loop {
-        if let Some(reason) = refusal(hub, id) {
-            while rx.try_recv().is_ok() {}
-            send(reason);
-            return false;
-        }
-        let Ok(payload) = rx.try_recv() else {
-            return true;
-        };
-        if !send(payload) {
-            return false;
-        }
-    }
-}
-
-/// Why device `id` may receive nothing right now: its session ended, or it
-/// must enter the PIN, which includes a PIN-free week that ran out.
-fn refusal(hub: &RemoteHub, id: usize) -> Option<String> {
-    if !hub.session_alive(id) {
-        return Some(
-            json!({ "type": "error", "reason": "expired", "message": "Remote session expired" })
-                .to_string(),
-        );
-    }
-    hub.session_locked(id).then(|| {
-        json!({ "type": "error", "reason": "pin_required", "message": "PIN required" }).to_string()
-    })
-}
+const OUTBOX_MESSAGES: usize = 256;
+const MAX_WRITE_BUFFER: usize = 4 * 1024 * 1024;
 
 fn allowed_origin(hub: &RemoteHub) -> String {
     format!("http://{}:{}", hub.host(), hub.http_port())
@@ -110,7 +76,8 @@ fn handle_websocket(
     let _ = stream.set_read_timeout(Some(SOCKET_TIMEOUT));
     let _ = stream.set_write_timeout(Some(SOCKET_TIMEOUT));
     let expected_origin = allowed_origin(&hub);
-    let handshake = accept_hdr(
+    let config = WebSocketConfig::default().max_write_buffer_size(MAX_WRITE_BUFFER);
+    let handshake = accept_hdr_with_config(
         stream,
         |request: &Request, response: Response| match request
             .headers()
@@ -121,13 +88,15 @@ fn handle_websocket(
             Some(origin) if origin == expected_origin => Ok(response),
             Some(_) => Err(ErrorResponse::new(Some("Origin not allowed".into()))),
         },
+        Some(config),
     );
     let mut socket = match handshake {
         Ok(socket) => socket,
         Err(_) => return,
     };
     let _ = socket.get_mut().set_nonblocking(true);
-    let (tx, rx) = mpsc::channel::<String>();
+    let (tx, rx) = mpsc::sync_channel::<String>(OUTBOX_MESSAGES);
+    let mut unattached_tx = Some(tx);
     let opened_at = Instant::now();
     let mut session_id: Option<usize> = None;
     loop {
@@ -137,11 +106,29 @@ fn handle_websocket(
         if session_id.is_none() && opened_at.elapsed() > WS_AUTH_TIMEOUT {
             break;
         }
+        // The hub drops a device's sender when its outbox fills; closing makes the client resubscribe.
+        let outbox_open = loop {
+            match rx.try_recv() {
+                Ok(payload) => match socket.send(Message::Text(payload.into())) {
+                    Ok(()) => {}
+                    Err(tungstenite::Error::Io(error))
+                        if error.kind() == std::io::ErrorKind::WouldBlock => {}
+                    Err(_) => break false,
+                },
+                Err(mpsc::TryRecvError::Empty) => break true,
+                Err(mpsc::TryRecvError::Disconnected) => break false,
+            }
+        };
+        if !outbox_open {
+            break;
+        }
         if let Some(id) = session_id {
-            let open = flush_queue(&hub, id, &rx, |payload| {
-                socket.send(Message::Text(payload.into())).is_ok()
-            });
-            if !open {
+            if !hub.session_alive(id) {
+                let _ = socket.send(Message::Text(
+                    json!({ "type": "error", "reason": "expired", "message": "Remote session expired" })
+                        .to_string()
+                        .into(),
+                ));
                 break;
             }
         }
@@ -170,21 +157,14 @@ fn handle_websocket(
                     ));
                     break;
                 };
-                if hub.session_locked(id) {
-                    let _ = socket.send(Message::Text(
-                        json!({ "type": "error", "reason": "pin_required", "message": "PIN required" })
-                            .to_string()
-                            .into(),
-                    ));
-                    break;
-                }
-                hub.refresh_trust(id);
                 if session_id.is_none() {
                     hub.clear_auth_failures(&address);
                     if let Some(name) = command.get("deviceName").and_then(Value::as_str) {
                         hub.rename_device(id, name.chars().take(48).collect());
                     }
-                    hub.attach_sender(id, tx.clone());
+                    if let Some(tx) = unattached_tx.take() {
+                        hub.attach_sender(id, tx);
+                    }
                     session_id = Some(id);
                     let _ = socket.send(Message::Text(
                         json!({ "type": "authenticated" }).to_string().into(),
@@ -217,30 +197,5 @@ fn handle_websocket(
     }
     if let Some(session_id) = session_id {
         hub.detach_sender(session_id);
-    }
-}
-
-#[cfg(test)]
-mod tests {
-    use super::flush_queue;
-    use crate::remote::RemoteHub;
-    use std::sync::mpsc;
-
-    #[test]
-    fn a_locked_socket_gets_only_pin_required() {
-        let (hub, id) = RemoteHub::paired_for_test();
-        let (tx, rx) = mpsc::channel();
-        tx.send("terminal output".to_string()).unwrap();
-        tx.send("more output".to_string()).unwrap();
-        hub.expire_trust_for_test(id);
-        let mut sent = Vec::new();
-        let open = flush_queue(&hub, id, &rx, |payload| {
-            sent.push(payload);
-            true
-        });
-        assert!(!open);
-        assert_eq!(sent.len(), 1, "{sent:?}");
-        assert!(sent[0].contains("pin_required"));
-        assert!(rx.try_recv().is_err());
     }
 }

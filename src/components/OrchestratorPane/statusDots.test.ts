@@ -3,10 +3,10 @@ import { resolve } from 'node:path'
 
 import { describe, expect, it } from 'vitest'
 
-const css = readFileSync(
-  resolve('src/components/OrchestratorPane/OrchestratorPane.module.css'),
-  'utf8',
-)
+// Worker cards and the rail's worker rows each style their own dots.
+const css = ['WorkerNode.module.css', 'RunBranch.module.css']
+  .map((file) => readFileSync(resolve('src/components/OrchestratorPane', file), 'utf8'))
+  .join('\n')
 
 function dotColor(selector: string): string | undefined {
   const escaped = selector.replace(/[.*+?^${}()|[\]\\]/g, '\\$&')
@@ -20,13 +20,5 @@ describe('worker status dots', () => {
       expect(dotColor(`${block}[data-status='done']`)).toBe('var(--status-stopped)')
     }
     expect(dotColor(".railRow[data-status='running']")).toBe('var(--status-working)')
-  })
-
-  // A planner tab's dot is its terminal's status, in the terminal status colours.
-  it('show a planner tab by its pty status, stopped by default', () => {
-    expect(dotColor('.tab')).toBe('var(--status-stopped)')
-    expect(dotColor(".tab[data-status='working']")).toBe('var(--status-working)')
-    expect(dotColor(".tab[data-status='waiting']")).toBe('var(--status-waiting)')
-    expect(css).not.toMatch(/\.tab\[data-state='[a-z]+'\] \.dot/)
   })
 })

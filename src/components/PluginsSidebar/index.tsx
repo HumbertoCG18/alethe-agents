@@ -1,22 +1,123 @@
-import { Blocks, CloudOff, RefreshCw, Search } from 'lucide-react'
-import { useMemo, useState } from 'react'
+import { Check, CloudOff, ListFilter, RefreshCw, Search } from 'lucide-react'
+import { useMemo, useRef, useState } from 'react'
 
+import { useOnClickOutside } from '../../hooks/useOnClickOutside'
+import { useOnEscape } from '../../hooks/useOnEscape'
 import { useT } from '../../lib/i18n'
-import { usePlugins } from '../../lib/plugins'
-import { useProjectsStore } from '../../stores/projectsStore'
-import { useUiStore } from '../../stores/uiStore'
+import { setPluginEnabled, usePlugins } from '../../lib/plugins'
+import {
+  mergePluginMarket,
+  type PluginMarketRow,
+  type PluginMarketStatus,
+  searchPluginMarket,
+} from '../../lib/plugins/pluginMarket'
+import { PluginDetailsModal } from './PluginDetailsModal'
 import styles from './PluginsSidebar.module.css'
 import { useCatalog } from './useCatalog'
 
-type Row = {
-  id: string
-  name: string
-  description: string
-  author: string
-  version: string
-  installed: boolean
-  enabled: boolean
-  outdated: boolean
+type Page = 'installed' | 'explore'
+
+const INSTALLED_FILTERS = ['installed', 'enabled', 'disabled', 'updates'] as const
+type InstalledFilter = (typeof INSTALLED_FILTERS)[number]
+
+const FILTER_LABEL: Record<InstalledFilter, Parameters<ReturnType<typeof useT>>[0]> = {
+  installed: 'pluginsTab.status.all',
+  enabled: 'pluginsTab.status.enabled',
+  disabled: 'pluginsTab.status.disabled',
+  updates: 'pluginsTab.status.updates',
+}
+
+function FilterMenu({
+  value,
+  onChange,
+}: {
+  value: InstalledFilter
+  onChange: (value: InstalledFilter) => void
+}) {
+  const t = useT()
+  const [open, setOpen] = useState(false)
+  const ref = useRef<HTMLDivElement | null>(null)
+  useOnClickOutside(ref, () => setOpen(false), open)
+  useOnEscape(() => setOpen(false), open)
+  return (
+    <div ref={ref} className={styles.filter}>
+      <button
+        type="button"
+        className={`${styles.iconButton} ${value !== 'installed' ? styles.iconButtonOn : ''}`}
+        aria-expanded={open}
+        aria-label={t('pluginsTab.filterStatus')}
+        title={t('pluginsTab.filterStatus')}
+        onClick={() => setOpen((shown) => !shown)}
+      >
+        <ListFilter size={14} />
+      </button>
+      {open ? (
+        <div className={styles.menu} role="menu">
+          {INSTALLED_FILTERS.map((option) => (
+            <button
+              key={option}
+              type="button"
+              role="menuitemradio"
+              aria-checked={value === option}
+              className={styles.menuItem}
+              onClick={() => {
+                onChange(option)
+                setOpen(false)
+              }}
+            >
+              <span className={styles.menuCheck}>
+                {value === option ? <Check size={12} /> : null}
+              </span>
+              {t(FILTER_LABEL[option])}
+            </button>
+          ))}
+        </div>
+      ) : null}
+    </div>
+  )
+}
+
+function PluginRow({
+  row,
+  onOpen,
+  onToggle,
+}: {
+  row: PluginMarketRow
+  onOpen: () => void
+  onToggle: (() => void) | null
+}) {
+  const t = useT()
+  return (
+    <div className={styles.row}>
+      <button type="button" className={styles.rowMain} onClick={onOpen} title={row.description}>
+        <span className={styles.rowTop}>
+          <span className={`${styles.name} ${onToggle && !row.enabled ? styles.nameOff : ''}`}>
+            {row.name}
+          </span>
+          {row.version ? <span className={styles.version}>{row.version}</span> : null}
+          {row.outdated ? (
+            <span className={styles.update}>{t('pluginsTab.updateBadge')}</span>
+          ) : null}
+        </span>
+        {row.description ? <span className={styles.description}>{row.description}</span> : null}
+        {!row.installed && row.author ? (
+          <span className={styles.author}>
+            {t('prefs.pluginsCatalogBy', { author: row.author })}
+          </span>
+        ) : null}
+      </button>
+      {onToggle ? (
+        <button
+          type="button"
+          role="switch"
+          aria-checked={row.enabled}
+          aria-label={t('prefs.pluginsToggleLabel', { name: row.name })}
+          className={styles.switch}
+          onClick={onToggle}
+        />
+      ) : null}
+    </div>
+  )
 }
 
 export function PluginsSidebar() {
@@ -24,79 +125,45 @@ export function PluginsSidebar() {
   const installed = usePlugins()
   const { entries, loading, stale, reload } = useCatalog()
   const [query, setQuery] = useState('')
-  const createPluginPane = useProjectsStore((state) => state.createPluginPane)
-  const setActiveTerminal = useUiStore((state) => state.setActiveTerminal)
-  const pushToast = useUiStore((state) => state.pushToast)
+  const [page, setPage] = useState<Page>('installed')
+  const [filter, setFilter] = useState<InstalledFilter>('installed')
+  const [selectedId, setSelectedId] = useState<string | null>(null)
+  const allRows = useMemo(() => mergePluginMarket(installed, entries), [installed, entries])
+  const installedCount = allRows.filter((row) => row.installed).length
+  const status: PluginMarketStatus = page === 'explore' ? 'available' : filter
+  const rows = useMemo(
+    () => searchPluginMarket(allRows, query, status, 'all', query ? 'relevance' : 'name'),
+    [allRows, query, status],
+  )
+  const selected = allRows.find((row) => row.id === selectedId)
 
-  const rows = useMemo(() => {
-    const byId = new Map<string, Row>()
-    for (const entry of installed) {
-      byId.set(entry.manifest.id, {
-        id: entry.manifest.id,
-        name: entry.manifest.name,
-        description: entry.manifest.description,
-        author: '',
-        version: entry.manifest.version,
-        installed: true,
-        enabled: entry.enabled,
-        outdated: false,
-      })
-    }
-    for (const plugin of entries) {
-      const local = byId.get(plugin.id)
-      byId.set(plugin.id, {
-        id: plugin.id,
-        name: plugin.name,
-        description: plugin.description || local?.description || '',
-        author: plugin.author,
-        version: local?.version ?? plugin.version,
-        installed: local?.installed ?? false,
-        enabled: local?.enabled ?? false,
-        outdated: local !== undefined && plugin.version !== '' && local.version !== plugin.version,
-      })
-    }
-    const needle = query.trim().toLowerCase()
-    return [...byId.values()]
-      .filter((row) =>
-        needle === ''
-          ? true
-          : `${row.name} ${row.id} ${row.author} ${row.description}`.toLowerCase().includes(needle),
-      )
-      .sort((a, b) => {
-        if (a.installed !== b.installed) return a.installed ? -1 : 1
-        return a.name.localeCompare(b.name)
-      })
-  }, [entries, installed, query])
-
-  const openProfile = (row: Row) => {
-    const { projects, activeProjectId } = useProjectsStore.getState()
-    const project = projects.find((entry) => entry.id === activeProjectId) ?? projects[0]
-    if (!project) {
-      pushToast({ title: t('pluginsTab.noProject'), body: '' })
-      return
-    }
-    const existing = project.terminals.find(
-      (terminal) => terminal.kind === 'plugin' && terminal.pluginId === row.id,
-    )
-    const pane = existing ?? createPluginPane(project.id, row.id, row.name)
-    setActiveTerminal(project.id, pane.id)
-  }
+  const emptyText =
+    page === 'explore' && loading
+      ? t('pluginsTab.loading')
+      : query || filter !== 'installed'
+        ? t('pluginsTab.empty')
+        : page === 'explore'
+          ? t('pluginsTab.exploreEmpty')
+          : t('pluginsTab.installedEmpty')
 
   return (
     <aside className={styles.sidebar} aria-label={t('pluginsTab.title')}>
       <header className={styles.header}>
-        <div className={styles.heading}>
-          <Blocks size={16} />
-          <span>{t('pluginsTab.title')}</span>
-          {stale ? (
-            <span className={styles.stale} title={t('prefs.pluginsCatalogStale')}>
-              <CloudOff size={12} />
-            </span>
-          ) : null}
-        </div>
+        <label className={styles.search}>
+          <Search size={12} />
+          <input
+            type="search"
+            value={query}
+            onChange={(event) => setQuery(event.target.value)}
+            placeholder={t('pluginsTab.searchShort')}
+            aria-label={t('pluginsTab.searchPlaceholder')}
+            spellCheck={false}
+          />
+        </label>
+        {page === 'installed' ? <FilterMenu value={filter} onChange={setFilter} /> : null}
         <button
           type="button"
-          className={styles.refreshButton}
+          className={styles.iconButton}
           onClick={() => void reload(true)}
           disabled={loading}
           title={t('pluginsTab.refresh')}
@@ -106,51 +173,56 @@ export function PluginsSidebar() {
         </button>
       </header>
 
-      <div className={styles.searchRow}>
-        <Search size={13} />
-        <input
-          type="search"
-          className={styles.search}
-          value={query}
-          onChange={(event) => setQuery(event.target.value)}
-          placeholder={t('pluginsTab.searchPlaceholder')}
-          spellCheck={false}
-        />
+      <div className={styles.tabs} role="tablist">
+        <button
+          type="button"
+          role="tab"
+          aria-selected={page === 'installed'}
+          className={`${styles.tab} ${page === 'installed' ? styles.tabOn : ''}`}
+          onClick={() => setPage('installed')}
+        >
+          {t('pluginsTab.installed')}
+          <span className={styles.tabCount}>{installedCount}</span>
+        </button>
+        <button
+          type="button"
+          role="tab"
+          aria-selected={page === 'explore'}
+          className={`${styles.tab} ${page === 'explore' ? styles.tabOn : ''}`}
+          onClick={() => setPage('explore')}
+        >
+          {t('pluginsTab.explore')}
+        </button>
       </div>
+
+      {stale ? (
+        <p className={styles.notice}>
+          <CloudOff size={12} />
+          {t('prefs.pluginsCatalogStale')}
+        </p>
+      ) : null}
 
       <div className={styles.content}>
         {rows.length === 0 ? (
-          <div className={styles.empty}>
-            {loading ? t('pluginsTab.loading') : t('pluginsTab.empty')}
-          </div>
+          <p className={styles.empty}>{emptyText}</p>
         ) : (
-          <div className={styles.list}>
-            {rows.map((row) => (
-              <button
-                key={row.id}
-                type="button"
-                className={styles.card}
-                onClick={() => openProfile(row)}
-              >
-                <div className={styles.cardTop}>
-                  <span className={styles.name}>{row.name}</span>
-                  {row.version ? <span className={styles.version}>{row.version}</span> : null}
-                  {row.outdated ? (
-                    <span className={styles.updateBadge}>{t('pluginsTab.updateBadge')}</span>
-                  ) : row.installed && !row.enabled ? (
-                    <span className={styles.offBadge}>{t('pluginsTab.offBadge')}</span>
-                  ) : null}
-                </div>
-                {row.description ? <p className={styles.description}>{row.description}</p> : null}
-                <p className={styles.meta}>
-                  {row.installed ? t('pluginsTab.installed') : t('pluginsTab.available')}
-                  {row.author ? ` · ${t('prefs.pluginsCatalogBy', { author: row.author })}` : ''}
-                </p>
-              </button>
-            ))}
-          </div>
+          rows.map((row) => (
+            <PluginRow
+              key={row.id}
+              row={row}
+              onOpen={() => setSelectedId(row.id)}
+              onToggle={row.installed ? () => void setPluginEnabled(row.id, !row.enabled) : null}
+            />
+          ))
         )}
       </div>
+      {selectedId ? (
+        <PluginDetailsModal
+          pluginId={selectedId}
+          name={selected?.name ?? selectedId}
+          onClose={() => setSelectedId(null)}
+        />
+      ) : null}
     </aside>
   )
 }

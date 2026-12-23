@@ -1,62 +1,264 @@
-import { cleanup, render, screen } from '@testing-library/react'
-import { afterEach, describe, expect, it, vi } from 'vitest'
+import { act, cleanup, fireEvent, render, screen, waitFor } from '@testing-library/react'
+import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 
-import { translate } from '../../lib/i18n'
-import type {
-  OrchestratorJob,
-  OrchestratorPendingApproval,
-  OrchestratorSnapshot,
-} from '../../lib/tauri'
-import { EMPTY_PROJECTS_FILE, type Project, type Terminal } from '../../lib/types'
-import { useProjectsStore } from '../../stores/projectsStore'
-import { ApprovalAsk, OrchestratorPane } from '.'
+const fixtures = vi.hoisted(() => {
+  const job = {
+    id: 'job-1',
+    plannerId: 'planner-pty',
+    agent: 'codex',
+    runId: 'run-1',
+    runLabel: null,
+    rules: null,
+    spec: 'Build a thing',
+    cwd: 'C:\\repo',
+    status: 'running',
+    threadId: null,
+    outcome: null,
+    seconds: 3,
+    plan: [],
+    tokens: null,
+    costUsd: null,
+    quota: null,
+    routing: null,
+    worktree: null,
+    role: null,
+    model: null,
+    effort: null,
+    readOnly: false,
+    pendingApproval: null,
+    hasDiff: false,
+    summary: '',
+  }
+  return {
+    quotaWarnings: [] as import('../../hooks/useOrchestratorQuotaWarnings').QuotaWarning[],
+    snapshot: {
+      jobs: [job],
+      planners: [{ id: 'planner-pty', label: 'Planner', agent: 'codex' }],
+      running: 1,
+      queued: 0,
+      concurrencyLimit: 4,
+      shells: [],
+      roles: [],
+    },
+    jobs: vi.fn(),
+    push: undefined as ((snapshot: unknown) => void) | undefined,
+    listen: vi.fn((handler: (snapshot: unknown) => void) => {
+      fixtures.push = handler
+      return Promise.resolve(() => {})
+    }),
+  }
+})
 
-const SNAPSHOT: OrchestratorSnapshot = {
-  jobs: [],
-  planners: [{ id: 'pty-planner', label: 'Planner', agent: 'claude' }],
-  running: 0,
-  queued: 0,
-  concurrencyLimit: 4,
-  roles: [],
-}
-
-vi.mock('@tauri-apps/api/core', () => ({
-  invoke: vi.fn(async (command: string) => {
-    if (command === 'orchestrator_jobs') return SNAPSHOT
-    throw new Error(`${command} is not mocked`)
-  }),
-  convertFileSrc: (path: string) => path,
-}))
-vi.mock('@tauri-apps/api/event', () => ({ listen: vi.fn(async () => () => {}) }))
-vi.mock('../../plugins/todos/campaignView', () => ({
-  useCampaignRegistry: () => ({ registry: null }),
-}))
 vi.mock('../../hooks/useOrchestratorQuotaWarnings', () => ({
-  useOrchestratorQuotaWarnings: () => [],
+  useOrchestratorQuotaWarnings: () => fixtures.quotaWarnings,
 }))
+vi.mock('../../lib/i18n', () => ({
+  useT: () => (key: string, values?: Record<string, string | number>) =>
+    key === 'orchestrator.percent'
+      ? `${values?.value}%`
+      : values
+        ? `${key} ${Object.values(values).join(' ')}`
+        : key,
+}))
+vi.mock('../../lib/tauri', () => ({
+  listenOrchestratorJobs: fixtures.listen,
+  orchestratorJobs: fixtures.jobs,
+  orchestratorAnswer: vi.fn(),
+  orchestratorCancelJob: vi.fn(),
+  orchestratorJobDiff: vi.fn(),
+  orchestratorShellRemove: vi.fn(),
+  orchestratorShellRestart: vi.fn(),
+  orchestratorShellStop: vi.fn(),
+  orchestratorRestart: vi.fn(),
+  openOrchestrationWindow: vi.fn(),
+}))
+vi.mock('../../lib/agents/agentCanvasMirror', () => ({ startAgentCanvasMirror: vi.fn() }))
+vi.mock('../../stores/agentCanvasStore', () => ({
+  useAgentCanvasStore: (select: (state: unknown) => unknown) => select({ nodes: [] }),
+}))
+vi.mock('../../stores/nodeCostStore', () => ({
+  useNodeCostPolling: () => {},
+  useNodeCostStore: Object.assign(
+    (select: (state: unknown) => unknown) => select({ byNodeId: {} }),
+    {
+      getState: () => ({ refresh: vi.fn() }),
+    },
+  ),
+}))
+vi.mock('../../stores/projectsStore', () => {
+  const project = {
+    id: 'project-1',
+    defaultCwd: 'C:\\repo',
+    paneGroups: [],
+    terminals: [{ id: 'planner-terminal', tabs: [{ id: 'tab-1', ptyId: 'planner-pty' }] }],
+  }
+  const state = {
+    preferences: { uiTheme: 'dark', terminalTheme: 'dark', orchestratorShortcuts: [] },
+    projects: [project],
+    closePane: vi.fn(),
+    openTerminalWorkspace: vi.fn(),
+    createTerminal: vi.fn(),
+    deleteTerminal: vi.fn(),
+    setActiveTab: vi.fn(),
+  }
+  return { useProjectsStore: (select: (state: unknown) => unknown) => select(state) }
+})
+vi.mock('../../stores/terminalsStore', () => ({
+  useTerminalsStore: Object.assign(
+    (select: (state: unknown) => unknown) =>
+      select({ byPtyId: { 'planner-pty': { alive: true } } }),
+    {
+      getState: () => ({ byPtyId: { 'planner-pty': { alive: true } } }),
+    },
+  ),
+}))
+vi.mock('../../stores/uiStore', () => {
+  const state = {
+    pushToast: vi.fn(),
+    openModal_: vi.fn(),
+    setActiveTerminal: vi.fn(),
+    setActiveView: vi.fn(),
+    requestPaneFocus: vi.fn(),
+    setInspectorPty: vi.fn(),
+  }
+  return { useUiStore: (select: (state: unknown) => unknown) => select(state) }
+})
+vi.mock('../ui/Modal', () => ({ Modal: () => null }))
+vi.mock('./OrchestratorInspector', () => ({ OrchestratorInspector: () => null }))
+vi.mock('./ShellNode', () => ({ ShellNode: () => null }))
+vi.mock('./WorkerContextMenu', () => ({ WorkerContextMenu: () => null }))
+vi.mock('../XTermView/terminalWrite', () => ({ writePtyChunked: vi.fn() }))
 
-const t = (key: Parameters<typeof translate>[1]) => translate('en', key)
+import { OrchestratorPane } from '.'
 
-afterEach(cleanup)
+let resizeCallback: ResizeObserverCallback | undefined
 
-// UI-01: the composer is a text field a screen reader can name.
-// UI-01: a worker stopped on an approval is announced, not only drawn.
-describe('ApprovalAsk', () => {
-  it('announces the question a blocked worker is stopped on', () => {
-    const job = { id: 'w1', cwd: 'C:/repo' } as OrchestratorJob
-    const ask: OrchestratorPendingApproval = {
-      rpcId: 1,
-      kind: 'command',
-      command: 'npm test',
-      cwd: null,
-      reason: null,
-      askedAtMs: 0,
+beforeEach(() => {
+  fixtures.jobs.mockResolvedValue(fixtures.snapshot)
+  class MockResizeObserver {
+    constructor(callback: ResizeObserverCallback) {
+      resizeCallback = callback
     }
+    observe() {}
+    unobserve() {}
+    disconnect() {}
+  }
+  vi.stubGlobal('ResizeObserver', MockResizeObserver)
+  vi.spyOn(HTMLElement.prototype, 'clientWidth', 'get').mockReturnValue(900)
+  vi.spyOn(HTMLElement.prototype, 'clientHeight', 'get').mockReturnValue(600)
+  HTMLElement.prototype.setPointerCapture ??= vi.fn()
+  HTMLElement.prototype.hasPointerCapture ??= vi.fn(() => false)
+  HTMLElement.prototype.releasePointerCapture ??= vi.fn()
+})
 
-    render(<ApprovalAsk job={job} ask={ask} answering={false} onAnswer={() => {}} t={t} />)
+afterEach(() => {
+  fixtures.quotaWarnings = []
+  cleanup()
+  vi.restoreAllMocks()
+  vi.unstubAllGlobals()
+  resizeCallback = undefined
+  fixtures.snapshot.jobs[0].routing = null
+})
 
-    const alert = screen.getByRole('alert')
-    expect(alert).toHaveTextContent(t('orchestrator.askLabel'))
-    expect(alert).toHaveTextContent('npm test')
+describe('OrchestratorPane quota pills', () => {
+  it.each([
+    [40, 'normal'],
+    [50, 'low'],
+    [80, 'critical'],
+  ] as const)('uses the title bar color level for a %s percent warning', async (pct, level) => {
+    fixtures.quotaWarnings = [{ agent: 'claude', pct, window: 'week', resetsAt: null }]
+    render(<OrchestratorPane projectId="project-1" terminal={{ id: 'board-terminal' } as never} />)
+    await screen.findByText('Build a thing')
+    expect(screen.getByLabelText(/^orchestrator.quotaWarning claude/).dataset.level).toBe(level)
+  })
+
+  it('shows the title bar agent logos and only percentages, with quota details in tooltips', async () => {
+    fixtures.quotaWarnings = [
+      { agent: 'claude', pct: 99, window: 'week', resetsAt: null },
+      { agent: 'codex', pct: 84, window: '5h', resetsAt: null },
+    ]
+    render(<OrchestratorPane projectId="project-1" terminal={{ id: 'board-terminal' } as never} />)
+
+    await screen.findByText('Build a thing')
+    for (const warning of fixtures.quotaWarnings) {
+      const pill = screen.getByLabelText(new RegExp(`^orchestrator.quotaWarning ${warning.agent}`))
+      expect(pill.textContent).toBe(`${warning.pct}%`)
+      expect(pill.querySelector('img')?.getAttribute('src')).toContain(
+        warning.agent === 'claude' ? 'claude-code.png' : 'codex.png',
+      )
+      expect(pill.querySelector('img')?.getAttribute('width')).toBe('13')
+      expect(pill.title).toContain(warning.agent)
+      expect(pill.title).toContain(
+        warning.agent === 'claude' ? 'quotaWindowWeekly' : 'quotaWindowSession',
+      )
+    }
+  })
+
+  it('renders no quota pills when no quota warning is available', async () => {
+    render(<OrchestratorPane projectId="project-1" terminal={{ id: 'board-terminal' } as never} />)
+    await screen.findByText('Build a thing')
+    expect(screen.queryByLabelText(/^orchestrator.quotaWarning /)).toBeNull()
+  })
+})
+
+describe('OrchestratorPane view fitting', () => {
+  it('fits initially and preserves the world transform after a pan and resize notification', async () => {
+    render(<OrchestratorPane projectId="project-1" terminal={{ id: 'board-terminal' } as never} />)
+
+    const board = await screen
+      .findByText('Build a thing')
+      .then((element) => element.closest('[class*="board"]') as HTMLElement)
+    const world = board.querySelector('[class*="world"]') as HTMLElement
+    await waitFor(() => expect(world.style.transform).not.toBe('translate(0px, 0px) scale(1)'))
+
+    fireEvent.pointerDown(board, { button: 0, pointerId: 1, clientX: 100, clientY: 100 })
+    fireEvent.pointerMove(board, { pointerId: 1, clientX: 145, clientY: 130 })
+    fireEvent.pointerUp(board, { pointerId: 1 })
+    const pannedTransform = world.style.transform
+    expect(pannedTransform).not.toBe('')
+
+    await act(async () => {
+      resizeCallback?.([], {} as ResizeObserver)
+    })
+    expect(world.style.transform).toBe(pannedTransform)
+  })
+
+  it('keeps a pan made after re-selecting the active planner when a live update grows the board', async () => {
+    render(<OrchestratorPane projectId="project-1" terminal={{ id: 'board-terminal' } as never} />)
+
+    const board = await screen
+      .findByText('Build a thing')
+      .then((element) => element.closest('[class*="board"]') as HTMLElement)
+    const world = board.querySelector('[class*="world"]') as HTMLElement
+    await waitFor(() => expect(world.style.transform).not.toBe('translate(0px, 0px) scale(1)'))
+
+    fireEvent.click(screen.getByRole('tab', { selected: true }))
+    fireEvent.pointerDown(board, { button: 0, pointerId: 1, clientX: 100, clientY: 100 })
+    fireEvent.pointerMove(board, { pointerId: 1, clientX: 145, clientY: 130 })
+    fireEvent.pointerUp(board, { pointerId: 1 })
+    const pannedTransform = world.style.transform
+
+    const [first] = fixtures.snapshot.jobs
+    await act(async () => {
+      fixtures.push?.({
+        ...fixtures.snapshot,
+        jobs: [first, { ...first, id: 'job-2', spec: 'Build another thing' }],
+        running: 2,
+      })
+    })
+    await screen.findByText('Build another thing')
+    expect(world.style.transform).toBe(pannedTransform)
+  })
+})
+
+describe('OrchestratorPane routing notes', () => {
+  it('renders a routing rule label with its role', async () => {
+    fixtures.snapshot.jobs[0].routing = { verdict: 'rule', rule: 'frontend', role: 'worker' }
+
+    render(<OrchestratorPane projectId="project-1" terminal={{ id: 'board-terminal' } as never} />)
+
+    const note = await screen.findByText('orchestrator.routingRule worker')
+    expect(note.textContent).not.toContain('undefined')
+    expect(note).toHaveAttribute('data-verdict', 'rule')
   })
 })

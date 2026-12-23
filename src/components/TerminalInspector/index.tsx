@@ -15,17 +15,16 @@ import {
 } from 'lucide-react'
 import { type ReactNode, useMemo, useState } from 'react'
 
-import { relaunchAgentPty } from '../../lib/agentRelaunch'
-import { graphifyRepoOf } from '../../lib/claudeMcpConfigs'
-import { askConfirm } from '../../lib/dialog'
+import { relaunchAgentPty } from '../../lib/agents/agentRelaunch'
 import { useT } from '../../lib/i18n'
-import type { SubTab, Terminal } from '../../lib/types'
+import { graphifyRepoOf } from '../../lib/mcp/claudeMcpConfigs'
 import { getPtyCwd, openInBrowser, openInFileExplorer, openInVscode } from '../../lib/tauri'
+import type { SubTab, Terminal } from '../../lib/types'
 import { useProjectsStore } from '../../stores/projectsStore'
 import { useTerminalsStore } from '../../stores/terminalsStore'
 import { useUiStore } from '../../stores/uiStore'
 import { AgentIcon, VSCodeIcon } from '../icons/AgentIcons'
-import { ClaudeHistoryModal } from '../modals/ClaudeHistoryModal'
+import { ClaudeHistoryModal } from '../modals/sessions/ClaudeHistoryModal'
 import styles from './TerminalInspector.module.css'
 
 function findSelection(
@@ -72,12 +71,12 @@ function InspectorBody({ projectId, terminal }: { projectId: string; terminal: T
     () => terminal.tabs.find((tab) => tab.id === terminal.activeTabId) ?? terminal.tabs[0],
     [terminal.activeTabId, terminal.tabs],
   )
-  const runtime = useTerminalsStore((state) =>
-    activeTab?.ptyId ? (state.byPtyId[activeTab.ptyId] ?? null) : null,
+  const runtimeStatus = useTerminalsStore((state) =>
+    activeTab?.ptyId ? state.byPtyId[activeTab.ptyId]?.status : undefined,
   )
   const status = terminal.disabled
     ? 'disabled'
-    : (runtime?.status ?? (activeTab ? 'waiting' : 'stopped'))
+    : (runtimeStatus ?? (activeTab ? 'waiting' : 'stopped'))
   const isFocusMode = focusedTerminalId === terminal.id
   const effectiveLaneVisible = terminal.tabs.length > 1 ? true : terminal.laneVisible === true
   const cwd = activeTab?.cwd?.trim() || terminal.cwd?.trim() || ''
@@ -127,6 +126,7 @@ function InspectorBody({ projectId, terminal }: { projectId: string; terminal: T
         sessionId: activeTab.sessionId,
         cwd: activeTab.cwd,
         graphifyRepo: graphifyRepoOf(project, terminal.cwd),
+        runAsAdmin: activeTab.runAsAdmin,
       })
       if (launch.sessionId && launch.sessionId !== activeTab.sessionId) {
         setSubTabSessionId(projectId, terminal.id, activeTab.id, launch.sessionId)
@@ -146,9 +146,9 @@ function InspectorBody({ projectId, terminal }: { projectId: string; terminal: T
     if (isFocusMode) setFocusedTerminal(null)
   }
 
-  const onDeletePane = async () => {
+  const onDeletePane = () => {
     const key = isWebPane ? 'webPane.confirmClose' : 'ui.markdown.confirmClose'
-    if (!(await askConfirm(t(key, { name: terminal.name })))) return
+    if (!window.confirm(t(key, { name: terminal.name }))) return
     deleteTerminal(projectId, terminal.id)
     if (isFocusMode) setFocusedTerminal(null)
   }

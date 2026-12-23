@@ -24,10 +24,7 @@ src-tauri/target-e2e/
 # Tests run here while `tauri dev` holds a lock on target/'s alethe.exe.
 src-tauri/target-test/
 src-tauri/gen/
-
-# libghostty pré-buildado — não versionado (binário ~39MB). Reconstruído por
-# src-tauri/vendor/fetch-ghostty.sh (URL + checksum pinados).
-src-tauri/vendor/GhosttyKit.xcframework/
+src-tauri/target-*/
 src-tauri/WixTools/
 src-tauri/*.log
 src-tauri/**/*.pdb
@@ -49,5 +46,7 @@ yarn-debug.log*
 yarn-error.log*
 pnpm-debug.log*
 
-# Graphify — grafo gerado (cache/AST/graph.json ~80MB). Sempre reconstruível.
+
 graphify-out/
+*.tsbuildinfo
+__pycache__/

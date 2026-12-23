@@ -6,10 +6,7 @@ export function viewportDistanceFromBottom(terminal: Terminal): number {
   return Math.max(0, active.baseY - active.viewportY)
 }
 
-/**
- * Puts the view back where the reader had it. Restoring by distance from the bottom survives a
- * resize or a replayed buffer, where line indexes mean something else than they did before.
- */
+// Restore distance from the bottom across buffer rebuilds and resizes.
 export function restoreViewport(terminal: Terminal, distanceFromBottom: number): void {
   if (distanceFromBottom === 0) {
     terminal.scrollToBottom()
@@ -35,12 +32,7 @@ export function captureViewportAnchor(terminal: Terminal): ViewportAnchor {
   return { distance: viewportDistanceFromBottom(terminal), top: active.viewportY, text }
 }
 
-/**
- * Puts the reader back on the text they were reading once a resync rebuilt the buffer. Output that
- * arrived while the pane was hidden moved the end, not that text, so the distance from the end
- * would land them further down; a replay that dropped the oldest lines moved the text up. The
- * distance is the fallback when the text is gone, and a reader at the end keeps following it.
- */
+// Prefer the old visible text after replay, falling back to distance when it is gone.
 export function restoreViewportAnchor(terminal: Terminal, anchor: ViewportAnchor): void {
   if (anchor.distance === 0) {
     terminal.scrollToBottom()
@@ -52,8 +44,7 @@ export function restoreViewportAnchor(terminal: Terminal, anchor: ViewportAnchor
   if (anchor.text.some((text) => text.trim())) {
     // A replay that dropped many lines can leave the old index past the end of the new buffer.
     const center = Math.min(anchor.top, active.baseY)
-    // ponytail: linear scan outward from the old line, once per resync; index the buffer if a
-    // resync ever shows up in a profile.
+    // Search outward from the old line; resyncs are infrequent.
     for (let offset = 0; offset <= active.baseY; offset++) {
       for (const y of [center - offset, center + offset]) {
         if (y >= 0 && y <= active.baseY && matches(y)) {

@@ -58,6 +58,7 @@ export async function agentHooksSettingsPath(
   plannerId: string,
   orchestrator = true,
   aiMemory?: { enabled: boolean; port: number } | null,
+  voice = false,
 ): Promise<string> {
   if (aiMemory === undefined) aiMemory = await liveAiMemoryPrefs()
   return invoke<string>('agent_hooks_settings_path', {
@@ -65,12 +66,16 @@ export async function agentHooksSettingsPath(
     orchestrator,
     aiMemoryEnabled: aiMemory?.enabled ?? false,
     aiMemoryPort: aiMemory?.port ?? null,
+    voice,
   })
 }
 
-/** Publishes the main window's subagent canvas for detached orchestration boards. */
-export async function setAgentCanvasMirror(snapshot: string): Promise<void> {
-  await invoke('set_agent_canvas_mirror', { snapshot })
+/**
+ * Publishes the main window's subagent canvas for detached orchestration boards, or frees the
+ * stored one when given null. Resolves whether a board is open.
+ */
+export async function setAgentCanvasMirror(snapshot: string | null): Promise<boolean> {
+  return invoke<boolean>('set_agent_canvas_mirror', { snapshot })
 }
 
 /** The subagent canvas the main window last published, if it has published one. */
@@ -126,19 +131,8 @@ export async function uninstallAgent(folder: string, name: string, force = true)
 
 export type DiscoveredModel = { id: string; label: string }
 
-const modelCatalogs = new Map<string, { expires: number; promise: Promise<DiscoveredModel[]> }>()
-
-export function discoverProviderModels(provider: string): Promise<DiscoveredModel[]> {
-  const cached = modelCatalogs.get(provider)
-  if (cached && cached.expires > Date.now()) return cached.promise
-  const promise = invoke<DiscoveredModel[]>('discover_provider_models', { provider }).catch(
-    (error) => {
-      modelCatalogs.delete(provider)
-      throw error
-    },
-  )
-  modelCatalogs.set(provider, { expires: Date.now() + 5 * 60_000, promise })
-  return promise
+export async function discoverProviderModels(provider: string): Promise<DiscoveredModel[]> {
+  return invoke<DiscoveredModel[]>('discover_provider_models', { provider })
 }
 
 export type OpenCodeBridgeStatus = {

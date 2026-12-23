@@ -69,7 +69,7 @@ describe('production renderer security policy', () => {
     expect(directives.get('form-action')).toEqual(["'none'"])
     expect(directives.get('frame-ancestors')).toEqual(["'none'"])
     // Local plugins are served from a per-plugin, traversal-checked scheme
-    // (src-tauri/src/plugin_assets.rs). No remote origin, no eval.
+    // (src-tauri/src/plugins/assets.rs). No remote origin, no eval.
     expect(directives.get('script-src')).toEqual([
       "'self'",
       'alethe-plugin:',
@@ -141,12 +141,15 @@ describe('production renderer security policy', () => {
       'core:event:allow-unlisten',
       'core:window:allow-minimize',
       'core:window:allow-toggle-maximize',
+      'core:window:allow-internal-toggle-maximize',
       'core:window:allow-destroy',
       'core:window:allow-start-dragging',
       'core:window:allow-is-focused',
       'core:window:allow-is-minimized',
+      'core:window:allow-is-fullscreen',
       'core:window:allow-set-icon',
       'core:window:allow-set-title',
+      'core:window:allow-set-background-color',
       'core:webview:allow-create-webview',
       'core:webview:allow-webview-close',
       'core:webview:allow-webview-hide',
@@ -162,7 +165,8 @@ describe('production renderer security policy', () => {
       'notification:allow-request-permission',
       'notification:allow-notify',
       'updater:allow-check',
-      'updater:allow-download-and-install',
+      'updater:allow-download',
+      'updater:allow-install',
       'process:allow-restart',
     ])
     expect(capability.permissions).not.toContain('core:default')

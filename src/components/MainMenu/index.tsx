@@ -3,6 +3,7 @@ import {
   FileArchive,
   FileText,
   FolderOpen,
+  FolderPlus,
   Globe2,
   Layers,
   Network,
@@ -19,13 +20,13 @@ import { useRef } from 'react'
 
 import { useOnClickOutside } from '../../hooks/useOnClickOutside'
 import { useOnEscape } from '../../hooks/useOnEscape'
-import { askConfirm, pickFile, saveFile } from '../../lib/dialog'
+import { seedDemoWorkspace } from '../../lib/devSeed'
 import { AGENT_SANDBOX_ENABLED } from '../../lib/featureFlags'
 import { useT } from '../../lib/i18n'
+import { pickFile, saveFile } from '../../lib/platform/dialog'
+import { announceBackup, exportProfileState, importProfileState } from '../../lib/projects/backup'
 import {
-  exportBackup,
   exportLogs,
-  importBackup,
   killPty,
   openDataFolder,
   openLogsFolder,
@@ -70,13 +71,13 @@ export function MainMenu() {
   }
 
   const reset = async () => {
-    if (!(await askConfirm(t('menu.confirmReset')))) return
+    if (!window.confirm(t('menu.confirmReset'))) return
     await resetAppData()
     window.location.reload()
   }
 
   const factoryReset = async () => {
-    if (!(await askConfirm(t('menu.confirmFactoryReset')))) return
+    if (!window.confirm(t('menu.confirmFactoryReset'))) return
     await wipeAllAppData()
     try {
       localStorage.clear()
@@ -176,6 +177,16 @@ export function MainMenu() {
           >
             <RefreshCw size={14} /> <span>{t('menu.redoOnboarding')}</span>
           </button>
+          <button
+            type="button"
+            className={styles.item}
+            onClick={() => {
+              void seedDemoWorkspace()
+              closeMainMenu()
+            }}
+          >
+            <FolderPlus size={14} /> <span>{t('menu.seedDemo')}</span>
+          </button>
         </>
       ) : null}
       <button type="button" className={styles.item} onClick={() => setFlat(!flat)}>
@@ -219,7 +230,7 @@ export function MainMenu() {
               defaultPath: `alethe-backup-${new Date().toISOString().slice(0, 10)}.alethe.zip`,
               filters: [{ name: t('menu.backupFilter'), extensions: ['zip'] }],
             })
-            if (target) await exportBackup(target)
+            if (target) announceBackup(await exportProfileState(target))
           })
         }
       >
@@ -235,7 +246,7 @@ export function MainMenu() {
               filters: [{ name: t('menu.backupFilter'), extensions: ['zip'] }],
             })
             if (!source) return
-            if (!(await askConfirm(t('menu.confirmImport')))) return
+            if (!window.confirm(t('menu.confirmImport'))) return
             const currentPtyIds = new Set(
               projects.flatMap((project) =>
                 project.terminals.flatMap((terminal) =>
@@ -245,7 +256,7 @@ export function MainMenu() {
             )
             await Promise.allSettled([...currentPtyIds].map((ptyId) => killPty(ptyId)))
             resetTerminalRuntime()
-            await importBackup(source)
+            await importProfileState(source)
             await hydrate()
             window.location.reload()
           })

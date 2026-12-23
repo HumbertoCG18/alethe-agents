@@ -1,28 +1,32 @@
 import { convertFileSrc } from '@tauri-apps/api/core'
 import { Bot } from 'lucide-react'
-import { useState } from 'react'
+import { useMemo, useState } from 'react'
 
-import { isAgentEnabled } from '../../../lib/agentProviders'
-import {
-  CUSTOM_AGENT_ACCENT_TOKENS,
-  CUSTOM_AGENT_ICON_KEYS,
-  iconFileImportError,
-  isValidImageIconUrl,
-  normalizeCustomAgentId,
-  type CustomAgentValidationError,
-  toCustomAgentDefinition,
-  validateCustomAgent,
-} from '../../../lib/customAgents'
+import { agentLabel, isAgentEnabled } from '../../../lib/agents/agentProviders'
 import {
   importCustomAgentIconAsset,
   invalidateCustomAgentIconAsset,
   isCustomIconFileAvailable,
-} from '../../../lib/customAgentIconAssets'
-import { askConfirm, pickFile } from '../../../lib/dialog'
+} from '../../../lib/agents/customAgentIconAssets'
+import {
+  CUSTOM_AGENT_ACCENT_TOKENS,
+  CUSTOM_AGENT_ICON_KEYS,
+  type CustomAgentValidationError,
+  iconFileImportError,
+  isValidImageIconUrl,
+  normalizeCustomAgentId,
+  toCustomAgentDefinition,
+  validateCustomAgent,
+} from '../../../lib/agents/customAgents'
 import { type MessageKey, useT } from '../../../lib/i18n'
-import type { CustomAgentDefinition, CustomAgentIconSpec } from '../../../lib/types'
+import { pickFile } from '../../../lib/platform/dialog'
+import type { AgentType, CustomAgentDefinition, CustomAgentIconSpec } from '../../../lib/types'
 import { useProjectsStore } from '../../../stores/projectsStore'
 import { customAgentIconComponent } from '../../icons/customAgentIcons'
+import { Button } from '../../ui/Button'
+import { Dropdown } from '../../ui/Dropdown'
+import { IconLabel } from '../../ui/IconLabel'
+import { Input } from '../../ui/Input'
 import styles from './CustomAgentsSection.module.css'
 
 const ERROR_KEY: Record<CustomAgentValidationError, MessageKey> = {
@@ -139,6 +143,39 @@ function IconPreview({ form, agentId }: { form: FormState; agentId: string }) {
 
 export function CustomAgentsSection({ enabledCount }: { enabledCount: number }) {
   const t = useT()
+  const accentOptions = useMemo(
+    () =>
+      CUSTOM_AGENT_ACCENT_TOKENS.map((token) => ({
+        value: token,
+        label: (
+          <IconLabel>
+            <span
+              className={styles.accentSwatch}
+              style={{ background: `var(${token})` }}
+              aria-hidden
+            />
+            {agentLabel(token.slice('--agent-'.length) as AgentType)}
+          </IconLabel>
+        ),
+      })),
+    [],
+  )
+  const iconOptions = useMemo(
+    () =>
+      CUSTOM_AGENT_ICON_KEYS.map((key) => {
+        const Preset = customAgentIconComponent({ kind: 'preset', key })
+        return {
+          value: key,
+          label: (
+            <IconLabel>
+              <Preset size={14} />
+              {key === 'bot' ? t('prefs.customAgentIconGeneric') : agentLabel(key as AgentType)}
+            </IconLabel>
+          ),
+        }
+      }),
+    [t],
+  )
   const customAgents = useProjectsStore((state) => state.preferences.customAgents)
   const enabledAgents = useProjectsStore((state) => state.preferences.enabledAgents)
   const setAgentEnabled = useProjectsStore((state) => state.setAgentEnabled)
@@ -250,9 +287,8 @@ export function CustomAgentsSection({ enabledCount }: { enabledCount: number }) 
     closeForm()
   }
 
-  const onRemove = async (definition: CustomAgentDefinition) => {
-    if (!(await askConfirm(t('prefs.customAgentConfirmRemove', { label: definition.label }))))
-      return
+  const onRemove = (definition: CustomAgentDefinition) => {
+    if (!window.confirm(t('prefs.customAgentConfirmRemove', { label: definition.label }))) return
     removeCustomAgent(definition.id)
     invalidateCustomAgentIconAsset(definition.id)
     if (editingId === definition.id) closeForm()
@@ -291,12 +327,12 @@ export function CustomAgentsSection({ enabledCount }: { enabledCount: number }) 
                 aria-label={definition.label}
                 onChange={(event) => setAgentEnabled(definition.id, event.target.checked)}
               />
-              <button type="button" onClick={() => openEdit(definition)}>
+              <Button size="sm" type="button" onClick={() => openEdit(definition)}>
                 {t('prefs.customAgentEdit')}
-              </button>
-              <button type="button" onClick={() => void onRemove(definition)}>
+              </Button>
+              <Button size="sm" type="button" onClick={() => onRemove(definition)}>
                 {t('prefs.customAgentRemove')}
-              </button>
+              </Button>
             </span>
           </div>
         )
@@ -305,7 +341,7 @@ export function CustomAgentsSection({ enabledCount }: { enabledCount: number }) 
         <div className={styles.form}>
           <label className={styles.field}>
             <span>{t('prefs.customAgentId')}</span>
-            <input
+            <Input
               value={form.id}
               disabled={editingId !== null}
               onChange={(event) => setField('id', event.target.value)}
@@ -317,7 +353,7 @@ export function CustomAgentsSection({ enabledCount }: { enabledCount: number }) 
           </label>
           <label className={styles.field}>
             <span>{t('prefs.customAgentLabel')}</span>
-            <input
+            <Input
               value={form.label}
               onChange={(event) => setField('label', event.target.value)}
               maxLength={48}
@@ -326,7 +362,7 @@ export function CustomAgentsSection({ enabledCount }: { enabledCount: number }) 
           </label>
           <label className={styles.field}>
             <span>{t('prefs.customAgentCli')}</span>
-            <input
+            <Input
               value={form.cliCommand}
               onChange={(event) => setField('cliCommand', event.target.value)}
               placeholder="my-agent --chat"
@@ -337,7 +373,7 @@ export function CustomAgentsSection({ enabledCount }: { enabledCount: number }) 
           </label>
           <label className={styles.field}>
             <span>{t('prefs.customAgentFlag')}</span>
-            <input
+            <Input
               value={form.unrestrictedFlag}
               onChange={(event) => setField('unrestrictedFlag', event.target.value)}
               placeholder="--allow-all"
@@ -349,16 +385,12 @@ export function CustomAgentsSection({ enabledCount }: { enabledCount: number }) 
           <div className={styles.grid2}>
             <label className={styles.field}>
               <span>{t('prefs.customAgentAccent')}</span>
-              <select
+              <Dropdown
                 value={form.accentToken}
-                onChange={(event) => setField('accentToken', event.target.value)}
-              >
-                {CUSTOM_AGENT_ACCENT_TOKENS.map((token) => (
-                  <option key={token} value={token}>
-                    {token}
-                  </option>
-                ))}
-              </select>
+                ariaLabel={t('prefs.customAgentAccent')}
+                onChange={(value) => setField('accentToken', value)}
+                options={accentOptions}
+              />
             </label>
             <div className={styles.field}>
               <span>{t('prefs.customAgentIconPreview')}</span>
@@ -405,16 +437,12 @@ export function CustomAgentsSection({ enabledCount }: { enabledCount: number }) 
           {form.iconMode === 'preset' ? (
             <label className={styles.field}>
               <span>{t('prefs.customAgentIcon')}</span>
-              <select
+              <Dropdown
                 value={form.iconPreset}
-                onChange={(event) => setField('iconPreset', event.target.value)}
-              >
-                {CUSTOM_AGENT_ICON_KEYS.map((key) => (
-                  <option key={key} value={key}>
-                    {key}
-                  </option>
-                ))}
-              </select>
+                ariaLabel={t('prefs.customAgentIcon')}
+                onChange={(value) => setField('iconPreset', value)}
+                options={iconOptions}
+              />
             </label>
           ) : null}
           {form.iconMode === 'file' ? (
@@ -422,13 +450,13 @@ export function CustomAgentsSection({ enabledCount }: { enabledCount: number }) 
               <span>{t('prefs.customAgentIcon')}</span>
               {fileIconsAvailable ? (
                 <>
-                  <button
+                  <Button
                     type="button"
                     className={styles.pickButton}
                     onClick={() => void onPickIco()}
                   >
                     {t('prefs.customAgentIconPick')}
-                  </button>
+                  </Button>
                   {form.iconFilePath ? (
                     <p className={styles.hint}>{fileNameOf(form.iconFilePath)}</p>
                   ) : form.hasStoredFileIcon ? (
@@ -444,7 +472,7 @@ export function CustomAgentsSection({ enabledCount }: { enabledCount: number }) 
           {form.iconMode === 'url' ? (
             <label className={styles.field}>
               <span>{t('prefs.customAgentIcon')}</span>
-              <input
+              <Input
                 value={form.iconUrl}
                 onChange={(event) => setField('iconUrl', event.target.value)}
                 placeholder={t('prefs.customAgentIconUrlPlaceholder')}
@@ -457,23 +485,24 @@ export function CustomAgentsSection({ enabledCount }: { enabledCount: number }) 
           ) : null}
           {errorKey ? <p className={styles.error}>{t(errorKey)}</p> : null}
           <div className={styles.formActions}>
-            <button
+            <Button
+              variant="primary"
               type="button"
               className={styles.primary}
               onClick={() => void onSave()}
               disabled={saving}
             >
               {t('prefs.customAgentSave')}
-            </button>
-            <button type="button" className={styles.ghost} onClick={closeForm}>
+            </Button>
+            <Button type="button" className={styles.ghost} onClick={closeForm}>
               {t('prefs.customAgentCancel')}
-            </button>
+            </Button>
           </div>
         </div>
       ) : (
-        <button type="button" className={styles.addButton} onClick={openAdd}>
+        <Button type="button" className={styles.addButton} onClick={openAdd}>
           {t('prefs.customAgentAdd')}
-        </button>
+        </Button>
       )}
     </div>
   )

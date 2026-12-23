@@ -1,10 +1,15 @@
 import { create } from 'zustand'
 
-import { basename } from '../lib/paths'
+import { basename } from '../lib/platform/paths'
+import { onPtyForgotten } from '../lib/pty/ptyForgetters'
+import { installCanvasNodePruning } from './agentCanvasStore.prune'
+import { withoutNodes } from './agentCanvasStore.retention'
+import { useNodeCostStore } from './nodeCostStore'
 
 export type AgentHookPayload = {
   hook_event_name?: string
   session_id?: string
+  source?: string
   /** The terminal (ptyId) this fired from, tagged by the backend (agent_events.rs). */
   plannerId?: string
   /** Which CLI's own subagent mechanism fired this — 'claude' or 'codex' (agent_events.rs). */
@@ -145,6 +150,8 @@ type AgentCanvasState = {
 
   ingest: (raw: AgentHookPayload) => void
   select: (id: string | null) => void
+  forgetNodes: (nodeIds: readonly string[]) => void
+  forgetPlanner: (plannerId: string) => void
   clear: () => void
 }
 
@@ -281,7 +288,7 @@ export const useAgentCanvasStore = create<AgentCanvasState>((set, get) => ({
         const teammateNodeId = s.incarnations[id]
         const idx = s.nodes.findIndex((n) => n.id === (teammateNodeId ?? id))
         if (idx === -1) {
-          console.warn('[agentCanvasStore] SubagentStop órfão:', id)
+          console.warn('[agentCanvasStore] orphan SubagentStop:', id)
           return s
         }
         const isTeammate = s.nodes[idx].kind === 'teammate'
@@ -554,6 +561,19 @@ export const useAgentCanvasStore = create<AgentCanvasState>((set, get) => ({
     set({ selectedId: id })
   },
 
+  forgetNodes: (nodeIds) => {
+    if (nodeIds.length === 0) return
+    set((s) => withoutNodes(s, new Set(nodeIds)))
+    useNodeCostStore.getState().forget(nodeIds)
+  },
+
+  forgetPlanner: (plannerId) =>
+    get().forgetNodes(
+      get()
+        .nodes.filter((node) => node.plannerId === plannerId)
+        .map((node) => node.id),
+    ),
+
   clear: () =>
     set({
       nodes: [],
@@ -565,3 +585,6 @@ export const useAgentCanvasStore = create<AgentCanvasState>((set, get) => ({
       incarnations: {},
     }),
 }))
+
+installCanvasNodePruning(useAgentCanvasStore)
+onPtyForgotten((ptyId) => useAgentCanvasStore.getState().forgetPlanner(ptyId))

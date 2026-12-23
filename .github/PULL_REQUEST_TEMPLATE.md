@@ -18,22 +18,22 @@ Closes #
 ## Tested on
 
 - [ ] Windows
-- [ ] macOS
 - [ ] Linux
 
 <!-- Only check what you actually ran. "Windows only" is a fine answer. -->
 
-<!-- Record the exact commit and commands/results. For desktop UI changes, also
-     identify the installed artifact (manifest/SHA256), OS, native interaction
-     evidence, and measured memory before/after when relevant. Automated checks,
-     installation, and native visual acceptance are separate results; mark any
-     pending stage explicitly. Installation requires owner authorization. -->
+## macOS port
+
+<!-- The Mac app lives in Kc1t/alethe-agents-mac. Flag behavior changes it needs to mirror. -->
+
+- [ ] Required: entry added to `docs/MAC_PORT.md` and the `mac-port` label applied
+- [ ] Not needed. Reason:
 
 ## Checklist
 
 - [ ] `npm run build` passes (typecheck + build)
 - [ ] `npm test` passes
 - [ ] `npm run format` was run
-- [ ] User-facing strings go through `t()` and exist in both `en.ts` and `pt-BR.ts`
+- [ ] User-facing strings go through `t()` and exist in `en.ts`, `pt-BR.ts`, and `zh-CN.ts`
 - [ ] Colors/spacing use tokens from `styles/theme.css` — no hardcoded values
 - [ ] `docs/CHANGELOG.md` updated under `[Unreleased]` (features only)

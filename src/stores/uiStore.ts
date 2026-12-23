@@ -3,28 +3,30 @@ import { create } from 'zustand'
 /** The Todo plugin's view. The sidebar falls back when it is not installed. */
 const TODOS_VIEW_ID = 'todos'
 
+import { basename } from '../lib/platform/paths'
+import type { UpdateInfo } from '../lib/platform/updater'
 import {
   addMarkdownSidebarHistoryEntry,
   readMarkdownSidebarHistory,
   writeMarkdownSidebarHistory,
-} from '../lib/markdownSidebarHistory'
-import { basename } from '../lib/paths'
+} from '../lib/sidebar/markdownSidebarHistory'
 import type {
   AntigravityUsage,
   ClaudeUsage,
-  ClaudeUsageFailure,
   CodexUsage,
+  KimiUsage,
   MemoryStats,
+  OpenRouterUsage,
   RuntimeSnapshot,
 } from '../lib/tauri'
 import type { AgentType } from '../lib/types'
-import type { UpdateInfo } from '../lib/updater'
 
 /** Ephemeral UI state. Persisted state belongs in `projectsStore`. */
 
 type ModalKind =
   | 'resetCredit'
   | 'projectGrid'
+  | 'projectGridManager'
   | 'newProject'
   | 'newGroup'
   | 'editGroup'
@@ -54,15 +56,15 @@ type ModalKind =
   | 'handoff'
   | 'mcpManager'
   | 'mcpIntro'
-  | 'worktreePicker'
   /** Open on purpose: plugins contribute their own modals at runtime. */
   | (string & {})
   | null
 
-export type ActiveView = 'home' | 'workspace' | 'agentCanvas' | 'agentSandbox'
+export type ActiveView = 'home' | 'workspace' | 'agentSandbox' | 'chat'
 /** Open on purpose: plugins contribute right-sidebar tabs at runtime. */
-export type RightSidebarMode = 'markdown' | 'gsdSync' | 'mcp' | 'prs' | 'plugins' | (string & {})
-export type MarkdownSidebarTab = { path: string; title: string; scope?: string | null }
+export type RightSidebarMode =
+  'markdown' | 'gsdSync' | 'mcp' | 'prs' | 'plugins' | 'agents' | 'chat' | (string & {})
+export type MarkdownSidebarTab = { path: string; title: string }
 
 export type MemorySample = MemoryStats & {
   ts: number
@@ -91,9 +93,6 @@ const DUPLICATE_TOAST_WINDOW_MS = 5_000
 type UiState = {
   openModal: ModalKind
   modalContext: Record<string, unknown> | null
-  /** Session-only: one collapsed state for the Markdown summary of every document. */
-  markdownSummaryCollapsed: boolean
-  toggleMarkdownSummaryCollapsed: () => void
   showMainMenu: boolean
   ramMb: number | null
   memoryStats: MemoryStats | null
@@ -101,9 +100,11 @@ type UiState = {
   memoryHistory: MemorySample[]
   claudeUsage: ClaudeUsage | null
   /** Why the last Claude usage read failed; null after a successful one. */
-  claudeUsageError: ClaudeUsageFailure | null
+  claudeUsageError: 'no_token' | 'unavailable' | null
   codexUsage: CodexUsage | null
   antigravityUsage: AntigravityUsage | null
+  kimiUsage: KimiUsage | null
+  openrouterUsage: OpenRouterUsage | null
 
   focusedTerminalId: string | null
   /**
@@ -118,20 +119,25 @@ type UiState = {
   mountedPaneIds: string[]
   /** Pulse that requests focus for a specific pane. */
   focusRequest: { terminalId: string; ts: number } | null
+  /** Pulse that flashes a specific pane so a voice-driven focus is visible. */
+  focusFlash: { terminalId: string; ts: number } | null
   activeTerminal: { projectId: string; terminalId: string } | null
   selectedPanes: { projectId: string; terminalId: string }[]
   /** View principal sendo exibida no main. */
   activeView: ActiveView
 
   rightSidebarMode: RightSidebarMode
+  /**
+   * Sidebar state from before focus mode auto-opened the Agents tab on a planner, so leaving the
+   * planner can put the panel back exactly as it was. Null while no auto-open is in effect.
+   */
+  agentsSidebarPrev: { mode: RightSidebarMode; visible: boolean } | null
   /** Active left-sidebar tab. Shared so both shells and commands address the same one. */
   leftSidebarTab: string
   /** Reveals projects marked as hidden; resets on every app start. */
   revealHiddenProjects: boolean
-  rightSidebarMarkdown: MarkdownSidebarTab | null
+  rightSidebarMarkdown: { path: string; title: string } | null
   rightSidebarMarkdownTabs: MarkdownSidebarTab[]
-
-  agentCanvasSession: { folder: string; ptyId: string } | null
 
   /**
    * The shell PTY shown in the orchestration board's inspector overlay. It belongs to no workspace
@@ -140,14 +146,13 @@ type UiState = {
    */
   inspectorPtyId: string | null
 
-  agentCanvasBudgetUsd: number | null
   /** Ephemeral in-app notifications. */
   toasts: InAppToast[]
   /** Recent notification history used by Home. */
   notifications: InAppToast[]
 
   updateInfo: UpdateInfo | null
-  /** URL aberta no visualizador in-app (overlay com iframe). null = fechado. */
+  /** URL open in the in-app viewer (iframe overlay); null when closed. */
   linkViewerUrl: string | null
   /** GSD Sync child session open in the read-only activity feed (its own
    *  overlay, no PTY terminal involved). null = closed. */
@@ -164,21 +169,20 @@ type UiState = {
   setRuntimeSnapshot: (value: RuntimeSnapshot | null) => void
   clearMemoryHistory: () => void
   setClaudeUsage: (value: ClaudeUsage | null) => void
-  setClaudeUsageError: (value: ClaudeUsageFailure | null) => void
+  setClaudeUsageError: (value: 'no_token' | 'unavailable' | null) => void
   setCodexUsage: (value: CodexUsage | null) => void
   setAntigravityUsage: (value: AntigravityUsage | null) => void
+  setKimiUsage: (value: KimiUsage | null) => void
+  setOpenRouterUsage: (value: OpenRouterUsage | null) => void
   setFocusedTerminal: (id: string | null) => void
   requestPaneFocus: (terminalId: string) => void
+  requestPaneFlash: (terminalId: string) => void
   setActiveTerminal: (projectId: string, terminalId: string) => void
   selectPane: (projectId: string, terminalId: string, extend: boolean) => void
   clearPaneSelection: () => void
   setActiveView: (v: ActiveView) => void
   toggleHome: () => void
-  /**
-   * `scope`: the checkout of a document named by repository text, which is read under its rule;
-   * none (saved as null) for a document opened by hand.
-   */
-  openMarkdownSidebar: (path: string, title?: string, scope?: string | null) => void
+  openMarkdownSidebar: (path: string, title?: string) => void
   closeMarkdownSidebarTab: (path: string) => void
   restoreMarkdownSidebarHistory: () => void
   showMarkdownSidebar: () => void
@@ -189,9 +193,11 @@ type UiState = {
   showGsdSyncSidebar: () => void
   showMcpSidebar: () => void
   showPrsSidebar: () => void
-  setAgentCanvasSession: (session: { folder: string; ptyId: string } | null) => void
+  showAgentsSidebar: () => void
+  agentsScope: string[] | null
+  showPlannerAgents: (plannerIds: string[]) => void
+  setAgentsSidebarPrev: (prev: { mode: RightSidebarMode; visible: boolean } | null) => void
   setInspectorPty: (ptyId: string | null) => void
-  setAgentCanvasBudget: (usd: number | null) => void
   pushToast: (toast: {
     title: string
     body: string
@@ -213,9 +219,6 @@ type UiState = {
 export const useUiStore = create<UiState>((set) => ({
   openModal: null,
   modalContext: null,
-  markdownSummaryCollapsed: false,
-  toggleMarkdownSummaryCollapsed: () =>
-    set((s) => ({ markdownSummaryCollapsed: !s.markdownSummaryCollapsed })),
   showMainMenu: false,
   ramMb: null,
   memoryStats: null,
@@ -225,21 +228,23 @@ export const useUiStore = create<UiState>((set) => ({
   claudeUsageError: null,
   codexUsage: null,
   antigravityUsage: null,
+  kimiUsage: null,
+  openrouterUsage: null,
   focusedTerminalId: null,
   keptAlivePaneIds: [],
   mountedPaneIds: [],
   focusRequest: null,
+  focusFlash: null,
   activeTerminal: null,
   selectedPanes: [],
   activeView: 'workspace',
   rightSidebarMode: TODOS_VIEW_ID,
+  agentsSidebarPrev: null,
   leftSidebarTab: 'projects',
   revealHiddenProjects: false,
   rightSidebarMarkdown: null,
   rightSidebarMarkdownTabs: [],
-  agentCanvasSession: null,
   inspectorPtyId: null,
-  agentCanvasBudgetUsd: null,
   toasts: [],
   notifications: [],
   updateInfo: null,
@@ -278,8 +283,11 @@ export const useUiStore = create<UiState>((set) => ({
   setClaudeUsageError: (value) => set({ claudeUsageError: value }),
   setCodexUsage: (value) => set({ codexUsage: value }),
   setAntigravityUsage: (value) => set({ antigravityUsage: value }),
+  setKimiUsage: (value) => set({ kimiUsage: value }),
+  setOpenRouterUsage: (value) => set({ openrouterUsage: value }),
   setFocusedTerminal: (id) => set({ focusedTerminalId: id }),
   requestPaneFocus: (terminalId) => set({ focusRequest: { terminalId, ts: Date.now() } }),
+  requestPaneFlash: (terminalId) => set({ focusFlash: { terminalId, ts: Date.now() } }),
   setActiveTerminal: (projectId, terminalId) => set({ activeTerminal: { projectId, terminalId } }),
   selectPane: (projectId, terminalId, extend) =>
     set((state) => {
@@ -298,9 +306,9 @@ export const useUiStore = create<UiState>((set) => ({
   clearPaneSelection: () => set({ selectedPanes: [] }),
   setActiveView: (v) => set((s) => (s.activeView === v ? s : { activeView: v })),
   toggleHome: () => set((s) => ({ activeView: s.activeView === 'home' ? 'workspace' : 'home' })),
-  openMarkdownSidebar: (path, title, scope) =>
+  openMarkdownSidebar: (path, title) =>
     set((state) => {
-      const tab = { path, title: title || basename(path) || path, scope: scope ?? null }
+      const tab = { path, title: title || basename(path) || path }
       const tabs = addMarkdownSidebarHistoryEntry(state.rightSidebarMarkdownTabs, tab)
       if (tabs !== state.rightSidebarMarkdownTabs) {
         writeMarkdownSidebarHistory(tabs, tab.path)
@@ -323,6 +331,7 @@ export const useUiStore = create<UiState>((set) => ({
       return {
         rightSidebarMarkdownTabs: tabs,
         rightSidebarMarkdown: next,
+        rightSidebarMode: next ? 'markdown' : TODOS_VIEW_ID,
       }
     }),
   restoreMarkdownSidebarHistory: () =>
@@ -342,9 +351,12 @@ export const useUiStore = create<UiState>((set) => ({
   showGsdSyncSidebar: () => set({ rightSidebarMode: 'gsdSync' }),
   showMcpSidebar: () => set({ rightSidebarMode: 'mcp' }),
   showPrsSidebar: () => set({ rightSidebarMode: 'prs' }),
-  setAgentCanvasSession: (session) => set({ agentCanvasSession: session }),
+  showAgentsSidebar: () => set({ rightSidebarMode: 'agents' }),
+  agentsScope: null,
+  showPlannerAgents: (plannerIds) =>
+    set({ rightSidebarMode: 'agents', agentsScope: plannerIds.length > 0 ? plannerIds : null }),
+  setAgentsSidebarPrev: (prev) => set({ agentsSidebarPrev: prev }),
   setInspectorPty: (ptyId) => set({ inspectorPtyId: ptyId }),
-  setAgentCanvasBudget: (usd) => set({ agentCanvasBudgetUsd: usd }),
   pushToast: ({ title, body, agent, actions, silent }) =>
     set((s) => {
       const now = Date.now()

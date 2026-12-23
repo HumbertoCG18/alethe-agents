@@ -1,7 +1,4 @@
 import { invoke } from '@tauri-apps/api/core'
-import { listen, type UnlistenFn } from '@tauri-apps/api/event'
-
-import type { SessionEvent } from '../sessionEvents'
 
 export type AntigravitySessionSnapshot = {
   id: string
@@ -80,18 +77,35 @@ export type CodexSessionSnapshot = {
   cwd: string
   modified_at_ms: number
   size_bytes: number
+  source?: string | null
+  started_at?: string | null
 }
 
 export async function snapshotClaudeSessions(cwd: string): Promise<ClaudeSessionSnapshot[]> {
   return invoke<ClaudeSessionSnapshot[]>('snapshot_claude_sessions', { cwd })
 }
 
+export async function claudeSessionExists(cwd: string, sessionId: string): Promise<boolean> {
+  return invoke<boolean>('claude_session_exists', { cwd, sessionId })
+}
+
 export async function snapshotCodexSessions(cwd: string): Promise<CodexSessionSnapshot[]> {
   return invoke<CodexSessionSnapshot[]>('snapshot_codex_sessions', { cwd })
 }
 
+export async function getCodexSessionTitle(sessionId: string): Promise<string | null> {
+  return invoke<string | null>('get_codex_session_title', { sessionId })
+}
+
 export async function listClaudeSessions(cwd: string): Promise<ClaudeSessionMeta[]> {
   return invoke<ClaudeSessionMeta[]>('list_claude_sessions', { cwd })
+}
+
+export async function getClaudeSessionTitle(
+  cwd: string,
+  sessionId: string,
+): Promise<string | null> {
+  return invoke<string | null>('get_claude_session_title', { cwd, sessionId })
 }
 
 // --- OpenCode Sessions ---
@@ -177,44 +191,4 @@ export async function opencodeExportSession(
   sessionId: string,
 ): Promise<OpenCodeExportSession> {
   return invoke<OpenCodeExportSession>('opencode_export_session', { cwd, sessionId })
-}
-
-/** A Claude or Codex session, as the session reader keys it. */
-export type SessionKey = { provider: 'claude' | 'codex'; cwd: string; sessionId: string }
-
-export type SessionRead = {
-  /** The session read; null while its transcript is not found. */
-  sessionId: string | null
-  /** Grows with each change: given back as `since`, an unchanged session returns no events. */
-  revision: number
-  /** `since` was current: no events are returned. */
-  unchanged: boolean
-  events: SessionEvent[]
-  /** Claude's generated title, otherwise the first user prompt. */
-  title: string | null
-}
-
-/** A session's latest events (20 unless `limit` says otherwise), title and revision. */
-export function sessionRead(
-  args: SessionKey & { since?: number; limit?: number },
-): Promise<SessionRead> {
-  return invoke<SessionRead>('session_read', args)
-}
-
-/** Counts this window in for a session's changes, sent through `listenSessionChanged`. */
-export async function sessionSubscribe(key: SessionKey): Promise<void> {
-  await invoke('session_subscribe', key)
-}
-
-export async function sessionUnsubscribe(key: SessionKey): Promise<void> {
-  await invoke('session_unsubscribe', key)
-}
-
-/** A subscribed session reached `revision`; it is matched by provider and session id. */
-export type SessionChange = SessionKey & { revision: number }
-
-export function listenSessionChanged(
-  handler: (change: SessionChange) => void,
-): Promise<UnlistenFn> {
-  return listen<SessionChange>('session://changed', (event) => handler(event.payload))
 }

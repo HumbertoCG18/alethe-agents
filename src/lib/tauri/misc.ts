@@ -1,7 +1,7 @@
 import { invoke } from '@tauri-apps/api/core'
 import { listen, type UnlistenFn } from '@tauri-apps/api/event'
 
-import type { InstallToolchain } from '../agentInstall'
+import type { InstallToolchain } from '../agents/agentInstall'
 import type { WorktreeMode } from './git'
 
 export type RemoteControlInfo = {
@@ -10,7 +10,6 @@ export type RemoteControlInfo = {
   online_devices: number
   max_devices: number
   session_expiry_secs: number
-  has_pin: boolean
   read_only: boolean
   allow_shell_input: boolean
   reach_mode: 'lan' | 'tailscale'
@@ -58,11 +57,6 @@ export async function setRemoteControlMaxDevices(maxDevices: number): Promise<Re
   return invoke<RemoteControlInfo>('remote_control_set_max_devices', { maxDevices })
 }
 
-/** Sets the PIN that guards remembered devices; `null` clears it and forgets them. */
-export async function setRemoteControlPin(pin: string | null): Promise<RemoteControlInfo> {
-  return invoke<RemoteControlInfo>('remote_control_set_pin', { pin })
-}
-
 export async function setRemoteControlSessionExpiry(
   sessionExpirySecs: number,
 ): Promise<RemoteControlInfo> {
@@ -84,6 +78,20 @@ export function listenRemoteMessages(
   handler: (event: RemoteMessageEvent) => void,
 ): Promise<UnlistenFn> {
   return listen<RemoteMessageEvent>('remote://message', (event) => handler(event.payload))
+}
+
+export type RemoteOpenAgentEvent = {
+  projectId: string
+  agent: 'claude' | 'codex'
+  deviceId: number
+  deviceName: string
+}
+
+/** Fires when a paired device asks to start a new agent terminal in a project. */
+export function listenRemoteOpenAgent(
+  handler: (event: RemoteOpenAgentEvent) => void,
+): Promise<UnlistenFn> {
+  return listen<RemoteOpenAgentEvent>('remote://open-agent', (event) => handler(event.payload))
 }
 
 export async function openRemoteControlPairing(): Promise<RemoteControlInfo> {
@@ -131,6 +139,10 @@ export async function loadProjectsFile(): Promise<string | null> {
   return invoke<string | null>('load_projects')
 }
 
+export async function backupCorruptProjectsFile(): Promise<string | null> {
+  return invoke<string | null>('backup_corrupt_projects')
+}
+
 export async function saveProjectsFile(content: string, sequence: number): Promise<void> {
   await invoke('save_projects', { content, sequence })
 }
@@ -168,45 +180,46 @@ export async function clearDiscordPresence(): Promise<void> {
   await invoke('clear_discord_presence')
 }
 
-export async function findCliLauncher(agent: string): Promise<string | null> {
-  return invoke<string | null>('find_cli_launcher', { agent })
-}
-
-/**
- * Same lookup as `findCliLauncher`, but re-reads the machine's environment first. An installer
- * that puts its CLI on PATH only reaches processes started afterwards, so this is what an install
- * screen asks to see a CLI that landed while the app was already running.
- */
-export async function refreshCliLauncher(command: string): Promise<string | null> {
-  toolchainProbe = undefined
-  return invoke<string | null>('refresh_cli_launcher', { command })
-}
-
-let toolchainProbe: { expires: number; promise: Promise<InstallToolchain> } | undefined
-export function probeInstallToolchain(): Promise<InstallToolchain> {
-  if (toolchainProbe && toolchainProbe.expires > Date.now()) return toolchainProbe.promise
-  const promise = invoke<InstallToolchain>('probe_install_toolchain').catch((error) => {
-    toolchainProbe = undefined
-    throw error
-  })
-  toolchainProbe = { expires: Date.now() + 30_000, promise }
-  return promise
+export async function probeInstallToolchain(): Promise<InstallToolchain> {
+  return invoke<InstallToolchain>('probe_install_toolchain')
 }
 
 export async function agentCliVersion(agent: string): Promise<string | null> {
   return invoke<string | null>('agent_cli_version', { agent })
 }
 
-export async function exportBackup(targetPath: string): Promise<void> {
-  await invoke('export_backup', { targetPath })
+export type BackupReport = {
+  skipped: string[]
+  embeddedImages: number
+  imageLinksKept: string[]
 }
 
-export async function exportProfileBackup(profileId: string, targetPath: string): Promise<void> {
-  await invoke('export_profile_backup', { profileId, targetPath })
+export type ImportReport = {
+  localStorage: Record<string, string>
+  profileName: string | null
 }
 
-export async function importBackup(sourcePath: string): Promise<void> {
-  await invoke('import_backup', { sourcePath })
+export async function exportBackup(
+  targetPath: string,
+  localStorage: Record<string, string> = {},
+): Promise<BackupReport> {
+  return invoke<BackupReport>('export_backup', { targetPath, extras: { localStorage } })
+}
+
+export async function exportProfileBackup(
+  profileId: string,
+  targetPath: string,
+  localStorage: Record<string, string> = {},
+): Promise<BackupReport> {
+  return invoke<BackupReport>('export_profile_backup', {
+    profileId,
+    targetPath,
+    extras: { localStorage },
+  })
+}
+
+export async function importBackup(sourcePath: string): Promise<ImportReport> {
+  return invoke<ImportReport>('import_backup', { sourcePath })
 }
 
 export type GithubSyncStatus = {
@@ -238,53 +251,6 @@ export async function githubSyncPull(): Promise<GithubSyncStatus> {
   return invoke<GithubSyncStatus>('github_sync_pull')
 }
 
-export type CloudSyncStatus = {
-  configured: boolean
-  connected: boolean
-  login: string | null
-  name: string | null
-  avatar_url: string | null
-  plan: string | null
-  last_push_ms: number | null
-  last_pull_ms: number | null
-}
-
-export type CloudDeviceStart = {
-  device_code: string
-  user_code: string
-  verification_uri: string
-  interval: number
-  expires_in: number
-}
-
-export async function cloudSyncStatus(): Promise<CloudSyncStatus> {
-  return invoke<CloudSyncStatus>('cloud_sync_status')
-}
-
-export async function cloudSyncDeviceStart(): Promise<CloudDeviceStart> {
-  return invoke<CloudDeviceStart>('cloud_sync_device_start')
-}
-
-export async function cloudSyncDeviceFinish(start: CloudDeviceStart): Promise<CloudSyncStatus> {
-  return invoke<CloudSyncStatus>('cloud_sync_device_finish', {
-    deviceCode: start.device_code,
-    interval: start.interval,
-    expiresIn: start.expires_in,
-  })
-}
-
-export async function cloudSyncLogout(): Promise<CloudSyncStatus> {
-  return invoke<CloudSyncStatus>('cloud_sync_logout')
-}
-
-export async function cloudSyncPush(payload: unknown): Promise<CloudSyncStatus> {
-  return invoke<CloudSyncStatus>('cloud_sync_push', { payload })
-}
-
-export async function cloudSyncPull(): Promise<unknown> {
-  return invoke<unknown>('cloud_sync_pull')
-}
-
 // --- RFC-001 — Event Bus & Observabilidade ---
 
 export type EventBusPayload = {
@@ -293,7 +259,7 @@ export type EventBusPayload = {
   correlation_id: string
   task_id: string | null
   agent_id: string | null
-  data: Record<string, any>
+  data: Record<string, unknown>
 }
 
 export type MetricData = {
@@ -328,28 +294,6 @@ export type ValidationResult = {
 
 export async function runValidation(cwd: string, commands: string[]): Promise<ValidationResult> {
   return invoke<ValidationResult>('run_validation', { cwd, commands })
-}
-
-/** The lab `campanhas.py` calls the night scheduler may make (agent-workflow-lab#1087). */
-export type LabNightAction =
-  | 'noite-flag estado'
-  | 'noite-flag ligar'
-  | 'noite-flag desligar'
-  | 'coordenador tomar'
-  | 'coordenador estado'
-  | 'listar --noite'
-  | 'selecionar --dry-run'
-
-export type LabNightOutput = { code: number; stdout: string }
-
-/** Runs `python <lab>/bin/campanhas.py <acao>` in `cwd`; `coordenador` only for the lock calls. */
-export async function labNight(
-  lab: string,
-  cwd: string,
-  acao: LabNightAction,
-  coordenador?: string,
-): Promise<LabNightOutput> {
-  return invoke<LabNightOutput>('lab_night', { lab, cwd, acao, coordenador: coordenador ?? null })
 }
 
 export async function startGsdWatcher(projectId: string, repoPath: string): Promise<void> {

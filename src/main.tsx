@@ -2,19 +2,25 @@ import './bootstrap'
 import './styles/reset.css'
 import './styles/theme.css'
 import './styles/visual-clean.css'
+import './styles/accessibility.css'
 
 import { getCurrentWebviewWindow } from '@tauri-apps/api/webviewWindow'
 import React from 'react'
 import ReactDOM from 'react-dom/client'
 
 import App from './App'
+import { VoiceHud } from './components/VoiceHud'
+import { loadTerminalFonts } from './components/XTermView/terminalFont'
+import { watchActiveLocale } from './lib/i18n'
 import { orchestrationWindowPane } from './lib/orchestrationWindow'
 import { initPluginHost } from './lib/plugins'
+import { chooseStartViewOnHydration } from './lib/startup/startView'
 import { recordFrontendError } from './lib/tauri'
 import { watchPluginThemeStyles } from './lib/themeTokens'
-import { MarkdownReaderWindow } from './MarkdownReaderWindow'
-import { OrchestrationWindow } from './OrchestrationWindow'
+import { watchVoiceEngineInstall } from './lib/voice/engineInstall'
+import { isVoiceHudWindow } from './lib/voice/hudWindow'
 import { setProjectsReadOnly } from './stores/projectsStore'
+import { OrchestrationWindowRoot } from './windowRoots'
 
 // Capture uncaught errors that React boundaries cannot handle, such as PTY callbacks.
 let lastErrorAt = 0
@@ -48,35 +54,39 @@ window.addEventListener('unhandledrejection', (event) => {
 })
 
 watchPluginThemeStyles()
+watchActiveLocale()
 
-/** The orchestration pane this window was opened to show on its own (#247), if any. */
-function detachedBoardPane(): string | null {
+function currentWindowLabel(): string | null {
   try {
-    return orchestrationWindowPane(getCurrentWebviewWindow().label)
+    return getCurrentWebviewWindow().label
   } catch {
     // Outside Tauri (the plain Vite dev server) there is no window label.
     return null
   }
 }
 
-const boardPane = detachedBoardPane()
-const readerQuery = new URLSearchParams(window.location.search)
-const readerPath = readerQuery.get('markdown')
-if (boardPane || readerPath) {
+const windowLabel = currentWindowLabel()
+// ADR-011: the HUD renders published state without a plugin host or workspace writes.
+const voiceHud = isVoiceHudWindow(windowLabel)
+const boardPane = windowLabel ? orchestrationWindowPane(windowLabel) : null
+if (voiceHud || boardPane) {
   // The main window owns projects.json; this one only reads it.
   setProjectsReadOnly(true)
 } else {
-  // Contributions land in reactive registries, so the shell renders immediately
-  // and picks plugin surfaces up as they activate. The main window hosts them once.
+  // The main window hosts plugins once; reactive registries update the shell as they activate.
   void initPluginHost()
+  // Fetch the terminal font while the workspace hydrates, so the first terminal does not wait on it.
+  void loadTerminalFonts()
+  chooseStartViewOnHydration()
+  watchVoiceEngineInstall()
 }
 
 ReactDOM.createRoot(document.getElementById('root')!).render(
   <React.StrictMode>
-    {readerPath ? (
-      <MarkdownReaderWindow path={readerPath} scope={readerQuery.get('scope') ?? undefined} />
+    {voiceHud ? (
+      <VoiceHud />
     ) : boardPane ? (
-      <OrchestrationWindow terminalId={boardPane} />
+      <OrchestrationWindowRoot terminalId={boardPane} />
     ) : (
       <App />
     )}

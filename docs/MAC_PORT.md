@@ -36,6 +36,8 @@ Mac synced through: `v1.7.0` (`80e44a3`)
 
 ## Unreleased
 
+- `skip` (fork only) · `ui` · fix(prefs): give the routing rules and the shared settings layout their spacing back
+  - Files: `src/components/modals/preferences/settingsLayout.module.css`, `src/components/modals/preferences/RoutingSection.tsx`, `src/lib/cssComposes.test.ts`
 - `skip` (fork only) · `contract` · feat(prefs): switch the orchestration playbooks between Alethe, Lab and your copy
   - Files: `src-tauri/src/orchestrator/playbook_sets.rs`, `src/lib/orchestrator/playbookSets.ts`, `src/components/modals/preferences/playbooks/PlaybookSetBar.tsx`
   - Contract: the live `alethe-playbooks.yaml` names its set (first line `# alethe-set: lab [sha256]` for the Lab), sets not in use wait beside it as `alethe-playbooks.<lab|custom>.yaml`, and `preferences.playbookSetRoles = { lab?, custom? }` (each `{ roles, routing }`) is persisted and synced.

@@ -46,6 +46,10 @@
   max-width: 100%;
 }
 
+.rowStacked .rowCopy {
+  flex: none;
+}
+
 .rowStacked .rowControl {
   flex-direction: column;
   align-items: stretch;

@@ -97,6 +97,10 @@ Notable user-facing changes to **Alethe** are documented here. The format is bas
 
 ### Fixed
 
+- **Spacing in Preferences.** The advanced routing rules in Orchestration are cards with the same
+  rows, labels and chips as the rest of the page. About, AI memory, Plugins, Multiagent and
+  Tutorials have back the gaps and borders they had lost, and the empty area under
+  Workers ▸ Advanced is gone.
 - **Blank window from a plugin manifest.** A local plugin whose manifest has no `spec` no longer
   breaks the Plugins panel and leaves the whole window black.
 - **Opening Source Control no longer opens terminals.** Clicking a sidebar panel such as Source

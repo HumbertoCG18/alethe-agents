@@ -1,6 +1,6 @@
-import { ArrowDown, ArrowUp, ChevronDown, ChevronRight, Plus, Trash2 } from 'lucide-react'
+import { ArrowDown, ArrowUp, Plus, Trash2 } from 'lucide-react'
 import { nanoid } from 'nanoid'
-import { useMemo, useState } from 'react'
+import { useMemo } from 'react'
 
 import { agentLabel } from '../../../lib/agents/agentProviders'
 import { useT } from '../../../lib/i18n'
@@ -22,12 +22,11 @@ import type {
 import { ClaudeIcon, CodexIcon } from '../../icons/AgentIcons'
 import { Button } from '../../ui/Button'
 import { Dropdown } from '../../ui/Dropdown'
-import { FieldHint, FieldLabel } from '../../ui/Field'
 import { IconButton } from '../../ui/IconButton'
 import { IconLabel } from '../../ui/IconLabel'
 import { Input } from '../../ui/Input'
 import { OptionCard, OptionCardIndicator, OptionCardText } from '../../ui/OptionCard'
-import { SettingRow, Switch } from './orchestration/rowControls'
+import { Disclosure, SettingRow, Switch } from './orchestration/rowControls'
 import { useOrchestrationSettings } from './orchestration/useOrchestrationSettings'
 import styles from './RoutingSection.module.css'
 
@@ -106,8 +105,6 @@ const toggleValue = <T,>(list: T[], value: T): T[] =>
 export function RoutingSection() {
   const t = useT()
   const { settings, save } = useOrchestrationSettings()
-  // The rule list is long, so it stays folded until asked for.
-  const [advancedOpen, setAdvancedOpen] = useState(false)
 
   const routing = settings.routing
   const roleNames = useMemo(
@@ -221,19 +218,9 @@ export function RoutingSection() {
         </SettingRow>
       </div>
 
-      <button
-        type="button"
-        className={styles.advancedToggle}
-        aria-expanded={advancedOpen}
-        onClick={() => setAdvancedOpen((open) => !open)}
-      >
-        {advancedOpen ? <ChevronDown size={14} /> : <ChevronRight size={14} />}
-        {t('prefs.routingAdvanced', { count: routing.rules.length })}
-      </button>
-
-      {advancedOpen ? (
+      <Disclosure label={t('prefs.routingAdvanced', { count: routing.rules.length })}>
         <div className={styles.rules}>
-          <FieldHint as="p">{t('prefs.routingRulesHint')}</FieldHint>
+          <p className={styles.hint}>{t('prefs.routingRulesHint')}</p>
           {routing.rules.map((rule, index) => {
             const n = index + 1
             const roleMissing = !roleNames.includes(rule.role)
@@ -250,7 +237,12 @@ export function RoutingSection() {
                   label: roleOption(name, settings.roles),
                 }))
             return (
-              <div key={rule.id} className={styles.rule}>
+              <div
+                key={rule.id}
+                className={styles.group}
+                role="group"
+                aria-label={`${n}. ${rule.role}`}
+              >
                 <div className={styles.ruleHeader}>
                   <Switch
                     checked={rule.enabled}
@@ -258,6 +250,7 @@ export function RoutingSection() {
                     onChange={(enabled) => patchRule(rule.id, { enabled })}
                   />
                   <Dropdown
+                    rootClassName={styles.select}
                     value={rule.role}
                     ariaLabel={t('prefs.routingRuleRole', { n })}
                     options={roleOptions}
@@ -297,9 +290,12 @@ export function RoutingSection() {
                   </p>
                 ) : null}
 
-                <div className={styles.ruleGroup}>
-                  <FieldLabel as="span">{t('prefs.routingRuleKinds')}</FieldLabel>
-                  <div className={styles.chipRow}>
+                <SettingRow label={t('prefs.routingRuleKinds')} hint={t('prefs.routingMatchAny')}>
+                  <div
+                    className={styles.chipRow}
+                    role="group"
+                    aria-label={t('prefs.routingRuleKinds')}
+                  >
                     {ROUTING_KINDS.map((kind) => (
                       <button
                         key={kind}
@@ -314,11 +310,14 @@ export function RoutingSection() {
                       </button>
                     ))}
                   </div>
-                </div>
+                </SettingRow>
 
-                <div className={styles.ruleGroup}>
-                  <FieldLabel as="span">{t('prefs.routingRuleEfforts')}</FieldLabel>
-                  <div className={styles.chipRow}>
+                <SettingRow label={t('prefs.routingRuleEfforts')} hint={t('prefs.routingMatchAny')}>
+                  <div
+                    className={styles.chipRow}
+                    role="group"
+                    aria-label={t('prefs.routingRuleEfforts')}
+                  >
                     {ROUTING_EFFORT_CLASSES.map((effort) => (
                       <button
                         key={effort}
@@ -335,77 +334,9 @@ export function RoutingSection() {
                       </button>
                     ))}
                   </div>
-                  <FieldHint>{t('prefs.routingMatchAny')}</FieldHint>
-                </div>
+                </SettingRow>
 
-                <div className={styles.ruleGroup}>
-                  <FieldLabel as="span">{t('prefs.routingRuleGates')}</FieldLabel>
-                  {rule.gates.map((gate, gateIndex) => (
-                    <div key={gateIndex} className={styles.gate}>
-                      <Dropdown
-                        value={gate.agent}
-                        ariaLabel={t('prefs.routingRuleGateAgent')}
-                        options={(['claude', 'codex'] as QuotaGate['agent'][]).map((agent) => ({
-                          value: agent,
-                          label: agentOption(agent),
-                        }))}
-                        onChange={(value) =>
-                          patchRule(rule.id, {
-                            gates: rule.gates.map((other, i) =>
-                              i === gateIndex
-                                ? { ...other, agent: value as QuotaGate['agent'] }
-                                : other,
-                            ),
-                          })
-                        }
-                      />
-                      <Dropdown
-                        value={gate.window}
-                        ariaLabel={t('prefs.routingRuleGateWindow')}
-                        options={(['short', 'week', 'opus'] as QuotaGate['window'][]).map(
-                          (window) => ({ value: window, label: t(WINDOW_LABEL[window]) }),
-                        )}
-                        onChange={(value) =>
-                          patchRule(rule.id, {
-                            gates: rule.gates.map((other, i) =>
-                              i === gateIndex
-                                ? { ...other, window: value as QuotaGate['window'] }
-                                : other,
-                            ),
-                          })
-                        }
-                      />
-                      <Input
-                        type="number"
-                        min={1}
-                        max={99}
-                        step={1}
-                        value={gate.below}
-                        aria-label={t('prefs.routingRuleGateBelow')}
-                        onChange={(event) => {
-                          const percent = percentFrom(event.target.value, 1, 99)
-                          if (percent === undefined) return
-                          patchRule(rule.id, {
-                            gates: rule.gates.map((other, i) =>
-                              i === gateIndex ? { ...other, below: percent } : other,
-                            ),
-                          })
-                        }}
-                      />
-                      <IconButton
-                        size="sm"
-                        type="button"
-                        aria-label={t('prefs.routingRuleGateRemove')}
-                        onClick={() =>
-                          patchRule(rule.id, {
-                            gates: rule.gates.filter((_, i) => i !== gateIndex),
-                          })
-                        }
-                      >
-                        <Trash2 size={13} />
-                      </IconButton>
-                    </div>
-                  ))}
+                <SettingRow label={t('prefs.routingRuleGates')}>
                   <Button
                     size="sm"
                     type="button"
@@ -418,13 +349,87 @@ export function RoutingSection() {
                     <Plus size={13} />
                     {t('prefs.routingRuleGateAdd')}
                   </Button>
-                </div>
+                </SettingRow>
+                {rule.gates.map((gate, gateIndex) => (
+                  <div
+                    key={gateIndex}
+                    className={styles.gate}
+                    role="group"
+                    aria-label={`${t('prefs.routingRuleGates')} ${gateIndex + 1}`}
+                  >
+                    <Dropdown
+                      value={gate.agent}
+                      ariaLabel={t('prefs.routingRuleGateAgent')}
+                      options={(['claude', 'codex'] as QuotaGate['agent'][]).map((agent) => ({
+                        value: agent,
+                        label: agentOption(agent),
+                      }))}
+                      onChange={(value) =>
+                        patchRule(rule.id, {
+                          gates: rule.gates.map((other, i) =>
+                            i === gateIndex
+                              ? { ...other, agent: value as QuotaGate['agent'] }
+                              : other,
+                          ),
+                        })
+                      }
+                    />
+                    <Dropdown
+                      value={gate.window}
+                      ariaLabel={t('prefs.routingRuleGateWindow')}
+                      options={(['short', 'week', 'opus'] as QuotaGate['window'][]).map(
+                        (window) => ({ value: window, label: t(WINDOW_LABEL[window]) }),
+                      )}
+                      onChange={(value) =>
+                        patchRule(rule.id, {
+                          gates: rule.gates.map((other, i) =>
+                            i === gateIndex
+                              ? { ...other, window: value as QuotaGate['window'] }
+                              : other,
+                          ),
+                        })
+                      }
+                    />
+                    <Input
+                      className={styles.number}
+                      type="number"
+                      min={1}
+                      max={99}
+                      step={1}
+                      value={gate.below}
+                      aria-label={t('prefs.routingRuleGateBelow')}
+                      onChange={(event) => {
+                        const percent = percentFrom(event.target.value, 1, 99)
+                        if (percent === undefined) return
+                        patchRule(rule.id, {
+                          gates: rule.gates.map((other, i) =>
+                            i === gateIndex ? { ...other, below: percent } : other,
+                          ),
+                        })
+                      }}
+                    />
+                    <span className={styles.unit}>%</span>
+                    <IconButton
+                      size="sm"
+                      type="button"
+                      aria-label={t('prefs.routingRuleGateRemove')}
+                      onClick={() =>
+                        patchRule(rule.id, {
+                          gates: rule.gates.filter((_, i) => i !== gateIndex),
+                        })
+                      }
+                    >
+                      <Trash2 size={13} />
+                    </IconButton>
+                  </div>
+                ))}
               </div>
             )
           })}
           <Button
             size="sm"
             type="button"
+            className={styles.addButton}
             disabled={roleNames.length === 0}
             title={roleNames.length === 0 ? t('prefs.routingRulesNeedRole') : undefined}
             onClick={addRule}
@@ -433,10 +438,10 @@ export function RoutingSection() {
             {t('prefs.routingRuleAdd')}
           </Button>
           {roleNames.length === 0 ? (
-            <FieldHint as="p">{t('prefs.routingRulesNeedRole')}</FieldHint>
+            <p className={styles.hint}>{t('prefs.routingRulesNeedRole')}</p>
           ) : null}
         </div>
-      ) : null}
+      </Disclosure>
     </div>
   )
 }

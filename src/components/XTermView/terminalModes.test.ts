@@ -1,7 +1,7 @@
 import { Terminal } from '@xterm/xterm'
 import { describe, expect, it, vi } from 'vitest'
 
-import { hasForeignTerminalModes, resetTerminalModes } from './terminalModes'
+import { hasForeignTerminalModes, reportsMouse, resetTerminalModes } from './terminalModes'
 
 /** What a fullscreen TUI sends: alternate screen, mouse tracking, bracketed paste, focus events. */
 const FULLSCREEN_APP_STREAM =
@@ -45,6 +45,45 @@ describe('resetTerminalModes', () => {
 
     expect(onReset).toHaveBeenCalledTimes(1)
     expect(terminal.buffer.active.type).toBe('normal')
+    terminal.dispose()
+  })
+})
+
+describe('reportsMouse', () => {
+  it('is false when the program does not track the mouse', () => {
+    const terminal = new Terminal({ cols: 80, rows: 24 })
+    expect(reportsMouse(terminal)).toBe(false)
+    terminal.dispose()
+  })
+
+  it('is false when the mouse is tracked with the default encoding', async () => {
+    const terminal = new Terminal({ cols: 80, rows: 24 })
+    terminal.write('\x1b[?1003h')
+    await vi.waitFor(() => expect(terminal.modes.mouseTrackingMode).toBe('any'))
+
+    // The default encoding sends the wheel through onBinary, which the pane does not forward.
+    expect(reportsMouse(terminal)).toBe(false)
+    terminal.dispose()
+  })
+
+  it('is true when the mouse is tracked with SGR encoding', async () => {
+    const terminal = new Terminal({ cols: 80, rows: 24 })
+    terminal.write('\x1b[?1003h\x1b[?1006h')
+    await vi.waitFor(() => expect(terminal.modes.mouseTrackingMode).toBe('any'))
+
+    expect(reportsMouse(terminal)).toBe(true)
+    terminal.dispose()
+  })
+
+  it('is false again after a reset', async () => {
+    const terminal = new Terminal({ cols: 80, rows: 24 })
+    terminal.write('\x1b[?1003h\x1b[?1006h')
+    await vi.waitFor(() => expect(terminal.modes.mouseTrackingMode).toBe('any'))
+
+    terminal.reset()
+    await vi.waitFor(() => expect(terminal.modes.mouseTrackingMode).toBe('none'))
+
+    expect(reportsMouse(terminal)).toBe(false)
     terminal.dispose()
   })
 })

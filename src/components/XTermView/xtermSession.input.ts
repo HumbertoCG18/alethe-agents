@@ -15,7 +15,7 @@ import {
   resolveWheelTarget,
 } from './terminalInput'
 import { createTerminalKeyHandler } from './terminalKeyHandler'
-import { resetTerminalModes } from './terminalModes'
+import { reportsMouse, resetTerminalModes } from './terminalModes'
 import { captureTerminalPaste } from './terminalPaste'
 import { writePtyChunked, writePtyWithTimeout } from './terminalWrite'
 import type { XtermSessionScope } from './xtermSession.types'
@@ -61,6 +61,7 @@ export function createXtermInput(scope: XtermSessionScope): XtermInput {
     // Nobody has marked the session dead yet, so keep the wheel with the app.
     const target = resolveWheelTarget({
       bufferType: terminal.buffer.active.type,
+      mouseTracking: !readOnly && reportsMouse(terminal),
       shiftKey: event.shiftKey,
       sessionAlive: runtime?.alive !== false,
     })

@@ -13,6 +13,15 @@ export function hasForeignTerminalModes(terminal: Terminal): boolean {
   )
 }
 
+// xterm sends DEFAULT-encoded mouse reports to onBinary, which the pane does not forward, so only
+// SGR reports reach the program. The encoding is internal: no public API exposes it.
+export function reportsMouse(terminal: Terminal): boolean {
+  if (terminal.modes.mouseTrackingMode === 'none') return false
+  const core = (terminal as { _core?: { coreMouseService?: { activeEncoding?: string } } })._core
+  const encoding = core?.coreMouseService?.activeEncoding
+  return encoding === 'SGR' || encoding === 'SGR_PIXELS'
+}
+
 // Reset only foreign modes and call onReset after xterm parses the reset.
 export function resetTerminalModes(terminal: Terminal, onReset?: () => void): void {
   if (!hasForeignTerminalModes(terminal)) {

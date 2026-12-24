@@ -48,11 +48,14 @@ vi.mock('@xterm/xterm', () => ({
       bracketedPasteMode: false,
       sendFocusMode: false,
     }
+    _core = { coreMouseService: { activeEncoding: 'DEFAULT' } }
     writes: string[] = []
+    constructorOptions: unknown
     scrollLines = vi.fn()
     scrollToLine = vi.fn()
     scrollToBottom() {}
-    constructor() {
+    constructor(options?: unknown) {
+      this.constructorOptions = options
       terminals.push(this)
     }
     write(data: string, callback?: () => void) {
@@ -194,6 +197,10 @@ export type MockTerminal = {
   writes: string[]
   buffer: { active: { type: 'normal' | 'alternate' } }
   modes: { mouseTrackingMode: string; bracketedPasteMode: boolean; sendFocusMode: boolean }
+  constructorOptions: {
+    linkHandler?: { activate: (event: MouseEvent, text: string) => void } | null
+  }
+  _core: { coreMouseService: { activeEncoding: string } }
   scrollLines: Mock
 }
 

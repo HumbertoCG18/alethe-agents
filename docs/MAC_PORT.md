@@ -36,6 +36,8 @@ Mac synced through: `v1.7.0` (`80e44a3`)
 
 ## Unreleased
 
+- `skip` (fork only) · `ui` · fix(terminal): wheel follows mouse-tracking programs, last row shown, OSC 8 web links open the menu, worker card names once
+  - Files: `src/components/XTermView/terminalInput.ts`, `src/components/XTermView/terminalInput.test.ts`, `src/components/XTermView/xtermSession.input.ts`, `src/components/XTermView/terminalModes.ts`, `src/components/XTermView/terminalModes.test.ts`, `src/components/XTermView/useXtermSession.ts`, `src/components/XTermView/useXtermSession.terminal.test.ts`, `src/components/XTermView/useXtermSession.testUtils.ts`, `src/components/XTermView/XTermView.module.css`, `src/components/XTermView/XTermView.styles.test.ts`, `src/components/OrchestratorPane/WorkerNode.tsx`, `src/components/OrchestratorPane/WorkerNode.test.tsx`
 - `skip` (fork only) · `ui` · fix(orchestrator): name board runs by their task, not their raw id
   - Files: `src/components/OrchestratorPane/nodeFormat.ts`, `src/components/OrchestratorPane/nodeFormat.test.ts`, `src/components/OrchestratorPane/RunBranch.tsx`, `src/components/OrchestratorPane/RunBranch.module.css`, `src/components/OrchestratorPane/RunBranch.test.tsx`, `src/components/OrchestratorPane/WorkerNode.tsx`, `src/components/OrchestratorPane/WorkerNode.module.css`, `src/components/OrchestratorPane/OrchestratorInspector.tsx`, `src/components/OrchestratorPane/OrchestratorInspector.module.css`
 - `skip` (fork only) · `ui` · fix(prefs): give the routing rules and the shared settings layout their spacing back

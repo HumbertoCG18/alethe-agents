@@ -68,6 +68,16 @@ impl Core {
             inner.order.push(id.clone());
             inner.jobs.insert(id, job);
         }
+        // Records saved before names existed: a worker alone in its batch takes the batch label.
+        let mut per_run: HashMap<String, usize> = HashMap::new();
+        for job in inner.jobs.values() {
+            *per_run.entry(job.run_id.clone()).or_default() += 1;
+        }
+        for job in inner.jobs.values_mut() {
+            if job.title.is_none() && per_run.get(&job.run_id) == Some(&1) {
+                job.title = job.run_label.clone();
+            }
+        }
         for record in value
             .get("planners")
             .and_then(Value::as_array)

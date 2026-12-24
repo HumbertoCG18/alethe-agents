@@ -1,6 +1,7 @@
 import { Eye, FileDiff, GitBranch, Square, X } from 'lucide-react'
 import { memo, useEffect, useMemo, useState } from 'react'
 
+import { useJobReport } from '../../hooks/useJobReport'
 import { useLiveSeconds } from '../../hooks/useLiveSeconds'
 import { isLightTheme, useAppliedTheme } from '../../lib/appearance/themes'
 import { type TFunction, useT } from '../../lib/i18n'
@@ -28,6 +29,8 @@ import {
   contextShare,
   formatElapsed,
   formatTokens,
+  jobName,
+  jobNameTitle,
   playbookChip,
   statusTitle,
 } from '../OrchestratorPane/nodeFormat'
@@ -99,7 +102,7 @@ function WorkerView({ job, receivedAt, onClose }: WorkerViewProps) {
   const tokens = formatTokens(job.tokens?.total?.totalTokens)
   const cost =
     job.costUsd !== null ? fmtUsd(job.costUsd) : tokens ? t('orchestrator.noPrice') : null
-  const report = job.summary.trim()
+  const report = useJobReport(job).trim()
   const playbook = job.playbook ? playbookChip(job.playbook, t) : null
   const stoppable = !job.native && ACTIVE_STATUSES.has(job.status)
   const showFeed = !finished || feedItems.length > 0
@@ -223,7 +226,9 @@ function WorkerView({ job, receivedAt, onClose }: WorkerViewProps) {
       </header>
 
       <div className={styles.chips}>
-        <span className={styles.jobId}>{job.id}</span>
+        <span className={styles.jobId} title={jobNameTitle(job)}>
+          {jobName(job)}
+        </span>
         {job.role ? (
           <span className={styles.chip} title={t('orchestrator.roleTitle', { role: job.role })}>
             {job.role}

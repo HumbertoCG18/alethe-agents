@@ -60,7 +60,7 @@ export function EarlierAttempts({
       {attempts.map(({ job, reason, takenBy }) => (
         <div key={job.id} className={styles.attempt}>
           <ChatWorkerIcon agent={job.agent} size={13} />
-          <span className={styles.spec}>{firstLine(job.spec, SPEC_CHARS)}</span>
+          <span className={styles.spec}>{firstLine(job.title ?? job.spec, SPEC_CHARS)}</span>
           <span className={`${styles.reason} ${styles[`reason_${reason}`]}`}>
             {reasonLabel(reason)}
           </span>

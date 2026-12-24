@@ -11,6 +11,7 @@ import {
 } from 'lucide-react'
 import { useEffect, useMemo, useState } from 'react'
 
+import { useJobReport } from '../../hooks/useJobReport'
 import { useOnEscape } from '../../hooks/useOnEscape'
 import type { MessageKey, TFunction } from '../../lib/i18n'
 import {
@@ -130,7 +131,8 @@ function WorkerBody({
   const tokens = formatTokens(job.tokens?.total?.totalTokens)
   const elapsed = formatElapsed(job.seconds)
   const plan = job.plan.filter((step) => step.trim().length > 0)
-  const report = job.summary.trim()
+  const report = useJobReport(job).trim()
+  const summary = job.summary.trim()
   const playbook = job.playbook ? playbookChip(job.playbook, t) : null
   // No planner to send an instruction to beats "no shortcut happened to match" as an explanation —
   // the person should never see an empty row and wonder whether that's a bug.
@@ -138,11 +140,12 @@ function WorkerBody({
 
   // The first image a worker's report mentions is promoted to its own canvas card (see
   // `promotedMediaByJobId` in `index.tsx`) — this strip only shows what didn't get promoted:
-  // links, and any 2nd+ image. `splitPromotedMedia` is the shared rule for both.
+  // links, and any 2nd+ image. `splitPromotedMedia` is the shared rule for both, and it reads the
+  // same `summary` the canvas card does.
   const remainingMedia = useMemo(() => {
-    if (!report) return []
-    return splitPromotedMedia(extractMediaItems(report)).remaining
-  }, [report])
+    if (!summary) return []
+    return splitPromotedMedia(extractMediaItems(summary)).remaining
+  }, [summary])
 
   return (
     <>

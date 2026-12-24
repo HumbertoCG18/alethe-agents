@@ -159,7 +159,7 @@ export function WorkerRow({ worker, expanded, onToggle }: WorkerRowProps) {
         <span className={styles.logo}>
           <ChatWorkerIcon agent={worker.agent} size={15} />
         </span>
-        <span className={styles.spec}>{firstLine(worker.spec, SPEC_CHARS)}</span>
+        <span className={styles.spec}>{firstLine(worker.title ?? worker.spec, SPEC_CHARS)}</span>
         {!expanded && job && phase === 'running' ? <LiveLine jobId={job.id} /> : null}
         {!expanded && outcome ? (
           <span className={styles.live}>{firstLine(outcome, LIVE_CHARS)}</span>

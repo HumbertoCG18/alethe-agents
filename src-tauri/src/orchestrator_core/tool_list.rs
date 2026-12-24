@@ -63,6 +63,11 @@ pub fn tools() -> Value {
                         "items": { "type": "string" },
                         "description": "One self contained instruction per worker."
                     },
+                    "titles": {
+                        "type": "array",
+                        "items": { "type": "string" },
+                        "description": "One short name per task, in the same order as tasks, for the person watching the board: what the worker is for, in the user's words. Pass exactly one per task, or none; a blank name leaves that worker unnamed."
+                    },
                     "agent": {
                         "type": "string",
                         "enum": ["codex", "claude"],

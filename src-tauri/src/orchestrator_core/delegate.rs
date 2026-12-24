@@ -185,6 +185,34 @@ pub(super) fn dispatch_delegate(
         .filter(|value| !value.is_empty())
         .map(ToOwned::to_owned);
 
+    // One name per task, or none. A list of another length is refused here, before any id or
+    // worktree exists.
+    let names: Vec<Option<String>> = match arguments.get("titles") {
+        None | Some(Value::Null) => vec![None; tasks.len()],
+        Some(Value::Array(items)) if items.len() == tasks.len() => items
+            .iter()
+            .map(|item| {
+                item.as_str()
+                    .map(str::trim)
+                    .filter(|name| !name.is_empty())
+                    .map(ToOwned::to_owned)
+            })
+            .collect(),
+        Some(Value::Array(items)) => {
+            return Err(format!(
+                "titles needs one name per task: got {} for {} tasks",
+                items.len(),
+                tasks.len()
+            ))
+        }
+        Some(other) => return Err(format!("titles must be a list of names, got {other}")),
+    };
+    // A worker that runs alone has no name of its own, so the batch label names it.
+    let titles: Vec<Option<String>> = names
+        .into_iter()
+        .map(|name| name.or_else(|| label.clone().filter(|_| tasks.len() == 1)))
+        .collect();
+
     // One delegate call is one run: the batch the lead asked for at one moment. Grouping by
     // it is what lets several rounds of delegation stay apart instead of piling into one list.
     let planner_id = planner.map(ToOwned::to_owned);
@@ -250,7 +278,9 @@ pub(super) fn dispatch_delegate(
     let mut created = Vec::new();
     {
         let mut inner = guard(&core.inner);
-        for ((spec, id), (job_cwd, worktree)) in tasks.into_iter().zip(ids).zip(prepared) {
+        for (((spec, id), (job_cwd, worktree)), title) in
+            tasks.into_iter().zip(ids).zip(prepared).zip(titles)
+        {
             // The same planner sending the same task again replaces the worker that ended
             // without finishing it. A finished worker stays: its result is still the answer.
             for earlier in inner.jobs.values_mut() {
@@ -273,6 +303,7 @@ pub(super) fn dispatch_delegate(
                     agent: agent.clone(),
                     run_id: run_id.clone(),
                     run_label: label.clone(),
+                    title,
                     spec: spec.clone(),
                     rules_name: rules_name.clone(),
                     playbook: from_playbook.as_ref().map(|(_, run)| run.tag.clone()),

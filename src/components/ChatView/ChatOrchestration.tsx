@@ -116,6 +116,7 @@ export function OrchestrationStep({
   const attempts = runId ? earlierAttempts(plannerJobs, runId) : []
   const retry = runId ? retryCandidates(jobs, plannerJobs) : []
   const tasks = Array.isArray(tool.input.tasks) ? tool.input.tasks.map(String) : []
+  const titles = Array.isArray(tool.input.titles) ? tool.input.titles.map(String) : []
   const label = typeof tool.input.label === 'string' ? tool.input.label : ''
   const requestedAgent = typeof tool.input.agent === 'string' ? tool.input.agent : 'codex'
   const requestedModel = typeof tool.input.model === 'string' ? tool.input.model : null
@@ -129,6 +130,7 @@ export function OrchestrationStep({
           agent: job.agent,
           model: job.model ?? requestedModel,
           effort: job.effort ?? requestedEffort,
+          title: job.title ?? null,
           spec: job.spec,
           phase: phaseOf(job),
         }))
@@ -138,6 +140,7 @@ export function OrchestrationStep({
           agent: requestedAgent,
           model: requestedModel,
           effort: requestedEffort,
+          title: titles[index]?.trim() || (tasks.length === 1 && label.trim()) || null,
           spec,
           phase: tool.isError ? 'failed' : 'queued',
         }))

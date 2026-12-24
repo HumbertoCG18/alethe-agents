@@ -7,6 +7,16 @@ vi.mock('../MarkdownPane/MarkdownRenderer', () => ({
 }))
 // Real Tauri glue is unavailable in jsdom; the media strip calls this to build thumbnail `src`s.
 vi.mock('@tauri-apps/api/core', () => ({ convertFileSrc: (path: string) => path }))
+// Without a backend the whole report cannot be fetched, so the summary stands in.
+const bridge = vi.hoisted(() => ({
+  report: vi.fn(async (_jobId: string): Promise<string> => {
+    throw new Error('no backend in jsdom')
+  }),
+}))
+vi.mock('../../lib/tauri/orchestrator', async (importOriginal) => ({
+  ...(await importOriginal<typeof import('../../lib/tauri/orchestrator')>()),
+  orchestratorJobReport: (jobId: string) => bridge.report(jobId),
+}))
 
 import type { TFunction } from '../../lib/i18n'
 import type { OrchestratorJob, OrchestratorShell } from '../../lib/tauri/orchestrator'
@@ -87,6 +97,19 @@ describe('OrchestratorInspector', () => {
 
     fireEvent.click(screen.getByRole('tab', { name: 'orchestrator.diffTab' }))
     expect(onLoadDiff).toHaveBeenCalledWith('job-01')
+  })
+
+  it('shows a stopped worker\u2019s whole report, not the tail its live summary keeps', async () => {
+    const whole = `opening\n${'middle line\n'.repeat(400)}the closing words`
+    bridge.report.mockResolvedValueOnce(whole)
+    render(
+      <OrchestratorInspector
+        {...base}
+        target={{ kind: 'worker', job: job({ summary: whole.slice(-1200) }) }}
+      />,
+    )
+    const body = await screen.findByText(/^opening/)
+    expect(body.textContent).toContain('the closing words')
   })
 
   it('hides the diff tab when the worker changed nothing', () => {

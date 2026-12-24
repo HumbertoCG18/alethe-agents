@@ -123,6 +123,16 @@ describe('AgentsPanel', () => {
     expect(screen.getByText('Write the tests')).toBeTruthy()
   })
 
+  it('titles a worker by its own name rather than the first line of its task', async () => {
+    vi.mocked(orchestratorJobs).mockResolvedValue(
+      snapshot([job({ title: 'ALETHE-03: tirar o veto' })]),
+    )
+    render(<AgentsPanel />)
+
+    expect(await screen.findByText('ALETHE-03: tirar o veto')).toBeTruthy()
+    expect(screen.queryByText('Refactor the parser')).toBeNull()
+  })
+
   it('answers a blocked worker and cancels a live one', async () => {
     vi.mocked(orchestratorJobs).mockResolvedValue(
       snapshot([

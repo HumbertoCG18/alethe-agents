@@ -16,6 +16,9 @@ const bridge = vi.hoisted(() => ({
   cancel: vi.fn(async () => undefined),
   answer: vi.fn(async () => undefined),
   diff: vi.fn(async () => ''),
+  report: vi.fn(async (): Promise<string> => {
+    throw new Error('no backend in jsdom')
+  }),
 }))
 
 vi.mock('../../lib/i18n', () => ({
@@ -37,6 +40,10 @@ vi.mock('../../lib/tauri', async (importOriginal) => ({
   orchestratorCancelJob: bridge.cancel,
   orchestratorAnswer: bridge.answer,
   orchestratorJobDiff: bridge.diff,
+}))
+vi.mock('../../lib/tauri/orchestrator', async (importOriginal) => ({
+  ...(await importOriginal<typeof import('../../lib/tauri/orchestrator')>()),
+  orchestratorJobReport: bridge.report,
 }))
 vi.mock('../MarkdownPane/MarkdownRenderer', () => ({
   MarkdownRenderer: ({ content }: { content: string }) => <div>{content}</div>,
@@ -317,6 +324,16 @@ describe('WorkerPane', () => {
     const footer = screen.getByText('Added the toggle.').closest('footer')!
     fireEvent.click(within(footer).getByText('common.close'))
     expect(deleteTerminal).toHaveBeenCalledWith('project-1', 'worker-pane')
+  })
+
+  it('names a finished worker by its own name and shows its whole report', async () => {
+    const whole = `opening\n${'middle line\n'.repeat(400)}the closing words`
+    bridge.report.mockResolvedValueOnce(whole)
+    show(job({ status: 'done', title: 'ALETHE-03: tirar o veto', summary: whole.slice(-1200) }))
+
+    expect(await screen.findByText('ALETHE-03: tirar o veto')).toBeInTheDocument()
+    const body = await screen.findByText(/^opening/)
+    expect(body.textContent).toContain('the closing words')
   })
 
   it('follows a job update from the orchestrator feed', async () => {

@@ -333,6 +333,7 @@ pub fn run() {
             orchestrator::open_orchestration_window,
             orchestrator::orchestrator_answer,
             orchestrator::orchestrator_job_diff,
+            orchestrator::orchestrator_job_report,
             orchestrator::orchestrator_job_activity,
             orchestrator::orchestrator_cancel_job,
             orchestrator::orchestrator_clear_finished,

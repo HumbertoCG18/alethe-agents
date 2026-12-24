@@ -56,6 +56,9 @@ pub(super) fn restart_arguments(job: &Job) -> Map<String, Value> {
         .map(|root| root.to_string_lossy().into_owned());
     let mut arguments = Map::new();
     arguments.insert("tasks".into(), json!([job.spec]));
+    if let Some(title) = &job.title {
+        arguments.insert("titles".into(), json!([title]));
+    }
     arguments.insert(
         "cwd".into(),
         json!(repository.unwrap_or_else(|| job.cwd.clone())),

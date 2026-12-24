@@ -1,3 +1,4 @@
+use super::restart_tests::finished_job;
 use super::worker::{first_turn_for, first_turn_text};
 use super::*;
 
@@ -150,5 +151,140 @@ fn a_set_deleted_while_the_job_waited_costs_the_set_and_not_the_general_rules() 
         core.snapshot()["jobs"][0]["rules"],
         json!("Backend"),
         "the job still records what was requested"
+    );
+}
+
+/// Delegates through the tool as a planner does, in a folder that exists.
+fn delegate_call(core: &Core, arguments: Value) -> Result<Value, String> {
+    let mut map = arguments.as_object().cloned().unwrap_or_default();
+    map.insert("cwd".into(), json!(std::env::temp_dir().to_string_lossy()));
+    dispatch_tool(core, "alethe_delegate", &map, None)
+}
+
+fn job_titles(core: &Core) -> Vec<Value> {
+    core.snapshot()["jobs"]
+        .as_array()
+        .expect("jobs")
+        .iter()
+        .map(|job| job["title"].clone())
+        .collect()
+}
+
+#[test]
+fn a_lone_worker_takes_the_batch_label_as_its_name() {
+    let core = Core::default();
+    delegate_call(
+        &core,
+        json!({ "tasks": ["do the thing"], "label": "fix the parser" }),
+    )
+    .expect("accepted");
+    assert_eq!(job_titles(&core), vec![json!("fix the parser")]);
+}
+
+#[test]
+fn a_batch_without_names_leaves_its_workers_unnamed() {
+    let core = Core::default();
+    delegate_call(&core, json!({ "tasks": ["a", "b"], "label": "batch" })).expect("accepted");
+    assert_eq!(job_titles(&core), vec![Value::Null, Value::Null]);
+}
+
+#[test]
+fn each_worker_takes_its_own_name_and_a_blank_one_counts_as_missing() {
+    let core = Core::default();
+    delegate_call(
+        &core,
+        json!({ "tasks": ["a", "b", "c"], "titles": ["  Parser  ", "", "Lexer"] }),
+    )
+    .expect("accepted");
+    assert_eq!(
+        job_titles(&core),
+        vec![json!("Parser"), Value::Null, json!("Lexer")]
+    );
+}
+
+#[test]
+fn a_titles_list_of_the_wrong_length_is_refused_before_anything_is_created() {
+    let core = Core::default();
+    let error = delegate_call(
+        &core,
+        json!({ "tasks": ["a", "b"], "titles": ["only one"] }),
+    )
+    .expect_err("refused");
+    assert!(error.contains("got 1 for 2 tasks"), "{error}");
+    assert!(delegate_call(&core, json!({ "tasks": ["a"], "titles": "named" })).is_err());
+    let inner = guard(&core.inner);
+    assert!(inner.jobs.is_empty());
+    assert_eq!(inner.job_counter, 0);
+    assert_eq!(inner.run_counter, 0);
+}
+
+#[test]
+fn a_restored_lone_worker_takes_its_batch_label_and_a_batch_of_several_stays_unnamed() {
+    let dir = std::env::temp_dir().join(format!("alethe-names-{}", std::process::id()));
+    std::fs::create_dir_all(&dir).expect("temp dir");
+    let path = dir.join("orchestrator.json");
+    let record = |id: &str, run: &str, label: &str| {
+        json!({
+            "id": id,
+            "runId": run,
+            "runLabel": label,
+            "spec": "a task",
+            "cwd": "C:/repo",
+            "status": STATUS_DONE
+        })
+    };
+    let saved = json!({
+        "version": 2,
+        "jobs": [
+            record("job-01", "run-01", "fix the parser"),
+            record("job-02", "run-02", "two workers"),
+            record("job-03", "run-02", "two workers"),
+        ]
+    });
+    std::fs::write(&path, saved.to_string()).expect("store");
+    let core = Core::default();
+    core.set_store(path);
+    core.restore();
+    assert_eq!(
+        job_titles(&core),
+        vec![json!("fix the parser"), Value::Null, Value::Null]
+    );
+    let _ = std::fs::remove_dir_all(&dir);
+}
+
+#[test]
+fn a_finished_workers_whole_report_is_read_back_and_the_live_summary_stays_short() {
+    let core = Core::default();
+    let report = "x".repeat(5000);
+    let mut inner = guard(&core.inner);
+    for (id, written, reply) in [
+        ("job-07", report.as_str(), ""),
+        ("job-08", "", "still going"),
+    ] {
+        inner.jobs.insert(
+            id.into(),
+            Job {
+                id: id.into(),
+                report: written.into(),
+                reply: reply.into(),
+                turn: 3,
+                ..finished_job(None, "\"never\"", None)
+            },
+        );
+        inner.order.push(id.into());
+    }
+    drop(inner);
+
+    assert_eq!(core.job_report("job-07").expect("report"), report);
+    assert_eq!(core.job_report("job-08").expect("reply"), "still going");
+    assert!(core.job_report("job-99").is_err());
+    assert_eq!(core.snapshot()["jobs"][0]["turn"], json!(3));
+    assert_eq!(
+        core.snapshot()["jobs"][0]["summary"]
+            .as_str()
+            .expect("summary")
+            .chars()
+            .count(),
+        1200
     );
 }

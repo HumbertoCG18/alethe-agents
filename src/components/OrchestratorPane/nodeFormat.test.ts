@@ -36,6 +36,12 @@ describe('jobName', () => {
     expect(jobName(job({ role: 'reviewer' }))).toBe('reviewer · job-36')
   })
 
+  it('names a delegated worker by its own name over its role', () => {
+    expect(jobName(job({ role: 'reviewer', title: 'ALETHE-03: tirar o veto' }))).toBe(
+      'ALETHE-03: tirar o veto',
+    )
+  })
+
   it('falls back to the playbook role, then to the playbook phase', () => {
     const withRole = job({
       playbook: { id: 'p', name: null, phase: 'build', role: 'coder', tier: null, profile: null },
@@ -60,6 +66,12 @@ describe('jobNameTitle', () => {
       spec: 'Rodada 3 do plano ALETHE-03',
     })
     expect(jobNameTitle(subagent)).toBe('Rodada 3 do plano ALETHE-03\nsubagent:a25eabd84d585')
+  })
+
+  it('adds the id to the full name of a worker named by its task', () => {
+    expect(jobNameTitle(job({ title: 'ALETHE-03: tirar o veto' }))).toBe(
+      'ALETHE-03: tirar o veto\njob-36',
+    )
   })
 
   it('gives a delegated worker its name alone, since the name already holds the id', () => {

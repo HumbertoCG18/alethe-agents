@@ -157,6 +157,8 @@ struct Job {
     agent: String,
     run_id: String,
     run_label: Option<String>,
+    /// The name the board shows: the task's own name, or the batch label when the worker runs alone.
+    title: Option<String>,
     spec: String,
     /// The rule set this job was delegated with, resolved to its real name. `None` means the
     /// general set only.

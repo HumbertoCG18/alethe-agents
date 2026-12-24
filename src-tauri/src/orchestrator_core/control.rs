@@ -53,6 +53,21 @@ impl Core {
         Ok(job.diff.clone().unwrap_or_default())
     }
 
+    /// The worker's whole report, the same text `summary` cuts down to its last characters.
+    pub fn job_report(&self, job_id: &str) -> Result<String, String> {
+        let inner = guard(&self.inner);
+        let job = inner
+            .jobs
+            .get(job_id)
+            .ok_or_else(|| format!("unknown job {job_id}"))?;
+        let text = if job.report.is_empty() {
+            &job.reply
+        } else {
+            &job.report
+        };
+        Ok(text.trim().to_string())
+    }
+
     pub fn job_activity(&self, job_id: &str) -> Value {
         self.activity.snapshot(job_id)
     }

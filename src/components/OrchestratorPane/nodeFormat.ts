@@ -28,9 +28,10 @@ export function statusTitle(status: OrchestratorJob['status'], t: TFunction): st
   return undefined
 }
 
-/** A native run is named by its title; a delegated worker by its role or phase, with its id. */
+/** A native run is named by its title; a delegated worker by its own name, else its role or phase, with its id. */
 export function jobName(job: OrchestratorJob): string {
   if (job.native) return jobTitle(job)
+  if (job.title) return job.title
   const role = job.role || job.playbook?.role || job.playbook?.phase
   return role ? `${role} · ${job.id}` : job.id
 }

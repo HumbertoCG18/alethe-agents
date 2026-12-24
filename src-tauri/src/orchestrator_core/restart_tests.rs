@@ -11,6 +11,7 @@ pub(super) fn finished_job(
         agent: "claude".into(),
         run_id: "run-03".into(),
         run_label: Some("fix the parser".into()),
+        title: None,
         spec: "Make the parser accept trailing commas.".into(),
         cwd: worktree.unwrap_or("C:/repo/app").into(),
         status: STATUS_FAILED.into(),
@@ -116,6 +117,22 @@ fn restart_keeps_the_model_effort_read_only_or_role_of_the_worker() {
             "{field} is the role's to set"
         );
     }
+}
+
+// A worker keeps its name when it is restarted and when it is saved and read back.
+#[test]
+fn a_named_worker_keeps_its_name_through_a_restart_and_a_save() {
+    let named = Job {
+        title: Some("ALETHE-03: drop the veto".into()),
+        ..finished_job(None, "\"never\"", None)
+    };
+    assert_eq!(
+        restart_arguments(&named)["titles"],
+        json!(["ALETHE-03: drop the veto"])
+    );
+    assert!(!restart_arguments(&finished_job(None, "\"never\"", None)).contains_key("titles"));
+    let restored = Job::from_record(&named.record()).expect("restore");
+    assert_eq!(restored.title, named.title);
 }
 
 // A restored worker restarts with the budget it was given, not the default one (#242).

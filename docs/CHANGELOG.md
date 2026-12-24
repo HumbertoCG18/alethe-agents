@@ -38,6 +38,13 @@ Notable user-facing changes to **Alethe** are documented here. The format is bas
 
 ### Changed
 
+- **Workers are named by their task.** A worker on the board, in the Agents panel and in the chat
+  shows the task name it was given instead of `build · job-35`. `alethe_delegate` takes an optional
+  `titles` list with one short name per task; a worker that runs alone takes the batch label. Workers
+  saved before this get their name when Alethe opens.
+- **The full report in the worker panel.** A finished worker shows its whole report in the board's
+  panel and in its worker pane, not the last 1200 characters. A running worker still shows its live
+  tail.
 - **About shows the app icon.** Preferences ▸ About now shows the app icon picked in Appearance
   next to the version, instead of the old white knight mark, which is gone from the app.
 - **Home moved to the top bar.** The Home button now sits in the top bar next to the sidebar toggle,

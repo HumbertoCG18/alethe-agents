@@ -279,7 +279,9 @@ export function ChatToolsPanel() {
                 title={job.spec}
               >
                 <span className={`${styles.statusDot} ${workerStatusClass(job.status)}`} />
-                <span className={styles.rowName}>{job.runLabel ?? job.spec.split(/\r?\n/)[0]}</span>
+                <span className={styles.rowName}>
+                  {job.title ?? job.runLabel ?? job.spec.split(/\r?\n/)[0]}
+                </span>
                 <span className={styles.rowMeta}>{job.agent}</span>
               </button>
             ))

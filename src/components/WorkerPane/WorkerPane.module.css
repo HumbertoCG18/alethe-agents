@@ -204,9 +204,13 @@
 
 .jobId {
   flex: none;
+  max-width: 100%;
   margin-right: 2px;
+  overflow: hidden;
   font-family: var(--font-mono);
   font-size: 11px;
+  white-space: nowrap;
+  text-overflow: ellipsis;
   color: var(--fg-muted);
 }
 

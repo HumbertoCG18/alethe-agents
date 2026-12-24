@@ -36,6 +36,9 @@ Mac synced through: `v1.7.0` (`80e44a3`)
 
 ## Unreleased
 
+- `skip` (fork only) · `contract` · feat(orchestrator): name workers by their task and show their whole report
+  - Files: `src-tauri/src/orchestrator_core/mod.rs`, `src-tauri/src/orchestrator_core/job.rs`, `src-tauri/src/orchestrator_core/delegate.rs`, `src-tauri/src/orchestrator_core/mcp.rs`, `src-tauri/src/orchestrator_core/store.rs`, `src-tauri/src/orchestrator_core/control.rs`, `src-tauri/src/orchestrator_core/tool_list.rs`, `src-tauri/src/orchestrator/mod.rs`, `src-tauri/src/lib.rs`, `src/lib/tauri/orchestrator.ts`, `src/hooks/useJobReport.ts`, `src/components/OrchestratorPane/nodeFormat.ts`, `src/components/OrchestratorPane/OrchestratorInspector.tsx`, `src/components/RightSidebar/agentsPanel.helpers.ts`, `src/components/WorkerPane/index.tsx`, `src/components/WorkerPane/WorkerPane.module.css`, `src/components/ChatView/ChatToolsPanel.tsx`, `src/components/ChatView/ChatOrchestration.tsx`, `src/components/ChatView/ChatOrchestrationWorker.tsx`, `src/components/ChatView/ChatOrchestrationHistory.tsx`, `src/components/ChatView/OrchestrationDiagram.tsx`
+  - Contract: `alethe_delegate` takes an optional `titles`, and a stored job carries `title`
 - `skip` (fork only) · `platform` · fix(safety): keep window.confirm so guarded actions ask first
   - Files: `src-tauri/src/lib.rs`, `src-tauri/src/system/native_confirm.js`, `src/lib/platform/nativeConfirm.test.ts`
 - `skip` (fork only) · `ui` · fix(terminal): wheel follows mouse-tracking programs, last row shown, OSC 8 web links open the menu, worker card names once

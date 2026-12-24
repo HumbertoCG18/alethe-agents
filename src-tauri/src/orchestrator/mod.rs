@@ -300,6 +300,14 @@ pub fn orchestrator_job_diff(
 }
 
 #[tauri::command]
+pub fn orchestrator_job_report(
+    state: tauri::State<'_, OrchestratorState>,
+    job_id: String,
+) -> Result<String, String> {
+    state.core.job_report(&job_id)
+}
+
+#[tauri::command]
 pub fn orchestrator_job_activity(
     state: tauri::State<'_, OrchestratorState>,
     job_id: String,

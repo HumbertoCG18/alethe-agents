@@ -18,6 +18,7 @@ export type DiagramWorker = {
   agent: string
   model: string | null
   effort: string | null
+  title: string | null
   spec: string
   phase: DiagramPhase
 }
@@ -374,7 +375,7 @@ export function OrchestrationDiagram({
                 {wrap(meta, 30, 1)[0]}
               </text>
               <text x={cx + 62} y={y + 66} className={styles.note}>
-                {wrap(worker.spec, 28, 1)[0]}
+                {wrap(worker.title ?? worker.spec, 28, 1)[0]}
               </text>
               <circle
                 cx={cx + WAVE.w - 56}

@@ -93,6 +93,8 @@ export type OrchestratorJob = {
   /** One delegation call is one run; workers from different rounds group by this. */
   runId: string
   runLabel: string | null
+  /** The name the board shows for this worker: its task's own name, or the batch label when it runs alone. */
+  title?: string | null
   /** Which rule set this worker was briefed with, by name; null when none applied. */
   rules: string | null
   spec: string
@@ -101,6 +103,8 @@ export type OrchestratorJob = {
   threadId: string | null
   outcome: string | null
   seconds: number | null
+  /** Goes up each time the worker starts a turn; missing on a native subagent. */
+  turn?: number
   plan: string[]
   tokens: OrchestratorTokens | null
   /** Reported session cost. Null when the provider does not expose a monetary price. */
@@ -314,6 +318,11 @@ export async function orchestratorDefaultRuleSets(): Promise<RuleSet[]> {
 /** The unified diff a worker has produced so far — the same text `alethe_diff` hands the planner. */
 export async function orchestratorJobDiff(jobId: string): Promise<string> {
   return invoke<string>('orchestrator_job_diff', { jobId })
+}
+
+/** The whole report a worker wrote. The live `summary` keeps only the end of it. */
+export async function orchestratorJobReport(jobId: string): Promise<string> {
+  return invoke<string>('orchestrator_job_report', { jobId })
 }
 
 /** Answers the request a blocked worker is stopped on. Rejects when it is not waiting on one. */

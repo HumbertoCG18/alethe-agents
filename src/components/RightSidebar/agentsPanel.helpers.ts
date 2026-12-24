@@ -12,6 +12,7 @@ export const TIMELESS_STATUSES: ReadonlySet<OrchestratorJobStatus> = new Set([
 ])
 
 export function jobTitle(job: OrchestratorJob): string {
+  if (job.title) return job.title
   const firstLine = job.spec
     .split('\n')
     .map((line) => line.trim())

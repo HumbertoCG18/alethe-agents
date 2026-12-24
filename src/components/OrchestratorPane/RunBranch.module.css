@@ -110,7 +110,6 @@
 
 .railName {
   overflow: hidden;
-  font-family: var(--font-mono);
   white-space: nowrap;
   text-overflow: ellipsis;
 }

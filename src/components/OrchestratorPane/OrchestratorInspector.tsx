@@ -36,6 +36,8 @@ import {
   formatElapsed,
   formatTokens,
   hostnameOf,
+  jobName,
+  jobNameTitle,
   pathOf,
   playbookChip,
   statusTitle,
@@ -152,7 +154,9 @@ function WorkerBody({
             title={t('orchestrator.agentTitle', { agent: job.agent })}
             className={styles.glyph}
           />
-          <span className={styles.workerId}>{job.id}</span>
+          <span className={styles.workerName} title={jobNameTitle(job)}>
+            {jobName(job)}
+          </span>
           <span className={styles.metaStatus} title={statusTitle(job.status, t)}>
             {t(`orchestrator.status.${job.status}`)}
           </span>

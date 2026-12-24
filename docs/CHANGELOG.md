@@ -97,6 +97,7 @@ Notable user-facing changes to **Alethe** are documented here. The format is bas
 
 ### Fixed
 
+- **Run names on the orchestration board.** Rail rows, worker cards and the inspector show a run's title, or a worker's role and id, instead of the raw id; the full id stays in the tooltip.
 - **Spacing in Preferences.** The advanced routing rules in Orchestration are cards with the same
   rows, labels and chips as the rest of the page. About, AI memory, Plugins, Multiagent and
   Tutorials have back the gaps and borders they had lost, and the empty area under

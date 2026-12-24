@@ -14,7 +14,15 @@ import type {
 import type { OrchestratorShortcut, Theme } from '../../lib/types'
 import { fmtUsd } from '../../lib/usage/costFormat'
 import { AgentGlyph } from './AgentGlyph'
-import { contextShare, formatElapsed, formatTokens, playbookChip, statusTitle } from './nodeFormat'
+import {
+  contextShare,
+  formatElapsed,
+  formatTokens,
+  jobName,
+  jobNameTitle,
+  playbookChip,
+  statusTitle,
+} from './nodeFormat'
 import { CLOCK_STATUSES } from './orchestratorPane.constants'
 import { canStop, latestLine } from './orchestratorPane.helpers'
 import type { AnswerFn, BindNode, WorkerMenuFn } from './orchestratorPane.types'
@@ -193,7 +201,9 @@ export function WorkerNode({
             className={styles.glyph}
           />
           <span className={styles.dot} aria-hidden />
-          <span className={styles.workerId}>{job.id}</span>
+          <span className={styles.workerId} title={jobNameTitle(job)}>
+            {jobName(job)}
+          </span>
           {elapsed && <span className={styles.workerElapsed}>{elapsed}</span>}
         </span>
 

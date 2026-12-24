@@ -36,6 +36,8 @@ Mac synced through: `v1.7.0` (`80e44a3`)
 
 ## Unreleased
 
+- `skip` (fork only) · `platform` · fix(safety): keep window.confirm so guarded actions ask first
+  - Files: `src-tauri/src/lib.rs`, `src-tauri/src/system/native_confirm.js`, `src/lib/platform/nativeConfirm.test.ts`
 - `skip` (fork only) · `ui` · fix(terminal): wheel follows mouse-tracking programs, last row shown, OSC 8 web links open the menu, worker card names once
   - Files: `src/components/XTermView/terminalInput.ts`, `src/components/XTermView/terminalInput.test.ts`, `src/components/XTermView/xtermSession.input.ts`, `src/components/XTermView/terminalModes.ts`, `src/components/XTermView/terminalModes.test.ts`, `src/components/XTermView/useXtermSession.ts`, `src/components/XTermView/useXtermSession.terminal.test.ts`, `src/components/XTermView/useXtermSession.testUtils.ts`, `src/components/XTermView/XTermView.module.css`, `src/components/XTermView/XTermView.styles.test.ts`, `src/components/OrchestratorPane/WorkerNode.tsx`, `src/components/OrchestratorPane/WorkerNode.test.tsx`
 - `skip` (fork only) · `ui` · fix(orchestrator): name board runs by their task, not their raw id

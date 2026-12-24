@@ -54,6 +54,15 @@
   color: var(--fg);
 }
 
+.workerName {
+  max-width: 100%;
+  overflow: hidden;
+  font-size: 13px;
+  color: var(--fg);
+  white-space: nowrap;
+  text-overflow: ellipsis;
+}
+
 .metaStatus {
   text-transform: uppercase;
   letter-spacing: 0.08em;

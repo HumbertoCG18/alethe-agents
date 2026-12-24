@@ -36,6 +36,8 @@ Mac synced through: `v1.7.0` (`80e44a3`)
 
 ## Unreleased
 
+- `skip` (fork only) · `ui` · fix(orchestrator): name board runs by their task, not their raw id
+  - Files: `src/components/OrchestratorPane/nodeFormat.ts`, `src/components/OrchestratorPane/nodeFormat.test.ts`, `src/components/OrchestratorPane/RunBranch.tsx`, `src/components/OrchestratorPane/RunBranch.module.css`, `src/components/OrchestratorPane/RunBranch.test.tsx`, `src/components/OrchestratorPane/WorkerNode.tsx`, `src/components/OrchestratorPane/WorkerNode.module.css`, `src/components/OrchestratorPane/OrchestratorInspector.tsx`, `src/components/OrchestratorPane/OrchestratorInspector.module.css`
 - `skip` (fork only) · `ui` · fix(prefs): give the routing rules and the shared settings layout their spacing back
   - Files: `src/components/modals/preferences/settingsLayout.module.css`, `src/components/modals/preferences/RoutingSection.tsx`, `src/lib/cssComposes.test.ts`
 - `skip` (fork only) · `contract` · feat(prefs): switch the orchestration playbooks between Alethe, Lab and your copy

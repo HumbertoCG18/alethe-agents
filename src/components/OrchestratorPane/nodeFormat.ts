@@ -1,5 +1,6 @@
 import type { TFunction } from '../../lib/i18n'
 import type { OrchestratorJob, OrchestratorJobPlaybook } from '../../lib/tauri/orchestrator'
+import { jobTitle } from '../RightSidebar/agentsPanel.helpers'
 
 /** Shared by the canvas nodes and the inspector panel, so both read a worker the same way. */
 export function formatElapsed(seconds: number | null): string | null {
@@ -25,6 +26,19 @@ export function statusTitle(status: OrchestratorJob['status'], t: TFunction): st
   if (status === 'interrupted') return t('orchestrator.interruptedTitle')
   if (status === 'blocked') return t('orchestrator.blockedTitle')
   return undefined
+}
+
+/** A native run is named by its title; a delegated worker by its role or phase, with its id. */
+export function jobName(job: OrchestratorJob): string {
+  if (job.native) return jobTitle(job)
+  const role = job.role || job.playbook?.role || job.playbook?.phase
+  return role ? `${role} · ${job.id}` : job.id
+}
+
+/** The full name for a tooltip, with the id added when the name does not show it. */
+export function jobNameTitle(job: OrchestratorJob): string {
+  const name = jobName(job)
+  return name.includes(job.id) ? name : `${name}\n${job.id}`
 }
 
 export function playbookChip(

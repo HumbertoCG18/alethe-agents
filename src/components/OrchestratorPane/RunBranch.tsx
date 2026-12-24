@@ -7,7 +7,7 @@ import type { OrchestratorJob } from '../../lib/tauri'
 import type { Theme } from '../../lib/types'
 import { Collapse } from '../ui/Collapse'
 import { AgentGlyph } from './AgentGlyph'
-import { formatElapsed, statusTitle } from './nodeFormat'
+import { formatElapsed, jobName, jobNameTitle, statusTitle } from './nodeFormat'
 import { CLOCK_STATUSES, LANE_LABEL } from './orchestratorPane.constants'
 import { laneTitle } from './orchestratorPane.helpers'
 import type { WorkerMenuFn } from './orchestratorPane.types'
@@ -28,6 +28,7 @@ function RailRow({ job, depth, selected, theme, onSelect, onContextMenu, t }: Ra
   const lane = LANE_OF[job.status]
   // A blocked worker's clock is still running, but the state is what the row has to report.
   const value = lane === 'blocked' ? t(LANE_LABEL.blocked) : (elapsed ?? t(LANE_LABEL[lane]))
+  const tooltip = [jobNameTitle(job), statusTitle(job.status, t) ?? t('orchestrator.selectWorker')]
   return (
     <button
       type="button"
@@ -35,14 +36,14 @@ function RailRow({ job, depth, selected, theme, onSelect, onContextMenu, t }: Ra
       style={{ paddingLeft: 8 + depth * 14 }}
       data-status={job.status}
       data-selected={selected ? 'true' : undefined}
-      title={statusTitle(job.status, t) ?? t('orchestrator.selectWorker')}
+      title={tooltip.join('\n')}
       onPointerDown={(event) => event.stopPropagation()}
       onClick={() => onSelect(job.id)}
       onContextMenu={(event) => onContextMenu(event, job.id)}
     >
       <span className={styles.dot} aria-hidden />
       <AgentGlyph agent={job.agent} theme={theme} size={12} className={styles.glyph} />
-      <span className={styles.railName}>{job.id}</span>
+      <span className={styles.railName}>{jobName(job)}</span>
       <span className={styles.railValue}>{value}</span>
     </button>
   )

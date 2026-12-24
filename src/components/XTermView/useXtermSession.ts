@@ -159,6 +159,17 @@ export function useXtermSession(params: UseXtermSessionParams): void {
       fontSize: TERMINAL_FONT_SIZE,
       theme: getXtermTheme(terminalTheme),
       minimumContrastRatio: getMinimumContrastRatio(terminalTheme),
+      // xterm takes OSC 8 marks before our link provider, and its default handler calls confirm().
+      linkHandler: {
+        activate: (event, uri) =>
+          showLinkActionsMenu(event, {
+            text: uri,
+            target: uri,
+            index: 0,
+            displayLength: uri.length,
+            kind: 'url',
+          }),
+      },
     })
     const fitAddon = new FitAddon()
     const searchAddon = new SearchAddon()

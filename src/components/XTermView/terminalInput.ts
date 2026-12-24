@@ -21,15 +21,18 @@ export type WheelTarget = 'scrollback' | 'app' | 'recover'
 
 /**
  * Who a wheel event belongs to. `scrollback` scrolls the pane's own history, `app` leaves the event
- * to the alternate-screen TUI that owns the screen, and `recover` means the pane is stuck showing a
- * screen no live process owns: the modes have to be undone before the scrollback is reachable.
+ * to the program that owns the screen (the alternate buffer, or any program tracking the mouse), and
+ * `recover` means the pane is stuck with modes no live process owns: they have to be undone before
+ * the scrollback is reachable.
  */
 export function resolveWheelTarget(options: {
   bufferType: 'normal' | 'alternate'
+  mouseTracking: boolean
   shiftKey: boolean
   sessionAlive: boolean
 }): WheelTarget {
-  if (options.shiftKey || options.bufferType !== 'alternate') return 'scrollback'
+  if (options.shiftKey) return 'scrollback'
+  if (options.bufferType !== 'alternate' && !options.mouseTracking) return 'scrollback'
   // A live fullscreen TUI scrolls itself (mouse where it tracks the mouse, keyboard otherwise).
   return options.sessionAlive ? 'app' : 'recover'
 }

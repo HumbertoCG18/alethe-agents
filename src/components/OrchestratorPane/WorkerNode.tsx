@@ -143,6 +143,7 @@ export function WorkerNode({
   const cost =
     job.costUsd !== null ? fmtUsd(job.costUsd) : tokens ? t('orchestrator.noPrice') : null
   const elapsed = formatElapsed(useLiveSeconds(job.seconds, CLOCK_STATUSES.has(job.status)))
+  const name = jobName(job)
   const live = latestLine(job.summary) || latestLine(job.spec)
   const stoppable = canStop(job)
   const applicableShortcuts = shortcutsForJob(shortcuts, job)
@@ -202,12 +203,12 @@ export function WorkerNode({
           />
           <span className={styles.dot} aria-hidden />
           <span className={styles.workerId} title={jobNameTitle(job)}>
-            {jobName(job)}
+            {name}
           </span>
           {elapsed && <span className={styles.workerElapsed}>{elapsed}</span>}
         </span>
 
-        {live && <span className={styles.workerLive}>{live}</span>}
+        {live && live !== name && <span className={styles.workerLive}>{live}</span>}
 
         <span className={styles.meta}>
           <span className={styles.metaStatus} title={statusTitle(job.status, t)}>

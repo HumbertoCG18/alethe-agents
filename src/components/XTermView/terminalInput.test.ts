@@ -41,7 +41,13 @@ describe('getTerminalScrollbackRows', () => {
 
 describe('resolveWheelTarget', () => {
   const wheel = (overrides: Partial<Parameters<typeof resolveWheelTarget>[0]> = {}) =>
-    resolveWheelTarget({ bufferType: 'normal', shiftKey: false, sessionAlive: true, ...overrides })
+    resolveWheelTarget({
+      bufferType: 'normal',
+      mouseTracking: false,
+      shiftKey: false,
+      sessionAlive: true,
+      ...overrides,
+    })
 
   it('scrolls the pane history in a plain shell', () => {
     expect(wheel()).toBe('scrollback')
@@ -50,6 +56,7 @@ describe('resolveWheelTarget', () => {
 
   it('lets Shift+wheel force the pane history anywhere', () => {
     expect(wheel({ bufferType: 'alternate', shiftKey: true })).toBe('scrollback')
+    expect(wheel({ mouseTracking: true, shiftKey: true })).toBe('scrollback')
   })
 
   it('leaves the wheel to the live alternate-screen TUI', () => {
@@ -57,9 +64,15 @@ describe('resolveWheelTarget', () => {
     expect(wheel({ bufferType: 'alternate' })).toBe('app')
   })
 
+  it('leaves the wheel to a live program that tracks the mouse on the normal screen', () => {
+    // A fullscreen TUI redrawn from the scrollback is back on the normal buffer, still tracking.
+    expect(wheel({ mouseTracking: true })).toBe('app')
+  })
+
   it('recovers a screen whose session died owning it', () => {
     // A fullscreen agent killed before undoing its modes leaves the wheel with nobody.
     expect(wheel({ bufferType: 'alternate', sessionAlive: false })).toBe('recover')
+    expect(wheel({ mouseTracking: true, sessionAlive: false })).toBe('recover')
   })
 })
 

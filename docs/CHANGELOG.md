@@ -97,7 +97,10 @@ Notable user-facing changes to **Alethe** are documented here. The format is bas
 
 ### Fixed
 
-- **Run names on the orchestration board.** Rail rows, worker cards and the inspector show a run's title, or a worker's role and id, instead of the raw id; the full id stays in the tooltip.
+- **Run names on the orchestration board.** Rail rows, worker cards and the inspector show a run's title, or a worker's role and id, instead of the raw id; the full id stays in the tooltip. A worker with no summary shows its name once on its card.
+- **Wheel in a redrawn fullscreen program.** A program that tracks the mouse, such as Claude Code in fullscreen, gets the wheel again after its screen is redrawn from the scrollback; Shift+wheel still scrolls the history.
+- **Last terminal row no longer cut off.** The bottom line of a terminal was clipped by the padding around it; the padding now sits inside the terminal, so the whole row shows.
+- **Web links marked by a program open the link menu.** A link a program marks as a web link (OSC 8) opens the same menu as other links on click, instead of doing nothing.
 - **Spacing in Preferences.** The advanced routing rules in Orchestration are cards with the same
   rows, labels and chips as the rest of the page. About, AI memory, Plugins, Multiagent and
   Tutorials have back the gaps and borders they had lost, and the empty area under

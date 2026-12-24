@@ -239,4 +239,108 @@ describe('fullscreen terminal lifecycle', () => {
     expect(terminal.scrollLines).not.toHaveBeenCalled()
     expect(terminal.writes.join('')).not.toContain('\x1b[?1049l')
   })
+
+  it('leaves the wheel to a live program that tracks the mouse on the normal screen', async () => {
+    const input = params()
+    renderHook(() => useXtermSession(input))
+    await waitFor(() => expect(input.setBootPhase).toHaveBeenCalledWith('ready'))
+
+    // Claude Code redrawn from the scrollback: back on the normal screen, still tracking the mouse.
+    const terminal = paneTerminal(input)
+    terminal.modes.mouseTrackingMode = 'any'
+    terminal._core.coreMouseService.activeEncoding = 'SGR'
+    terminal.writes.length = 0
+
+    act(() => {
+      input.containerRef.current.dispatchEvent(
+        new WheelEvent('wheel', { deltaY: 40, bubbles: true, cancelable: true }),
+      )
+    })
+
+    expect(terminal.scrollLines).not.toHaveBeenCalled()
+    expect(terminal.writes.join('')).not.toContain('\x1b[?1049l')
+  })
+
+  it('scrolls the history for a program on the default mouse encoding', async () => {
+    const input = params()
+    renderHook(() => useXtermSession(input))
+    await waitFor(() => expect(input.setBootPhase).toHaveBeenCalledWith('ready'))
+
+    // The default encoding reports the wheel through onBinary, which never reaches the program.
+    const terminal = paneTerminal(input)
+    terminal.modes.mouseTrackingMode = 'any'
+    terminal.writes.length = 0
+
+    act(() => {
+      input.containerRef.current.dispatchEvent(
+        new WheelEvent('wheel', { deltaY: 40, bubbles: true, cancelable: true }),
+      )
+    })
+
+    expect(terminal.scrollLines).toHaveBeenCalled()
+  })
+
+  it('scrolls the history of a read-only pane even when its program tracks the mouse', async () => {
+    const input = params()
+    input.readOnly = true
+    renderHook(() => useXtermSession(input))
+    await waitFor(() => expect(input.setBootPhase).toHaveBeenCalledWith('ready'))
+
+    const terminal = paneTerminal(input)
+    terminal.modes.mouseTrackingMode = 'any'
+    terminal._core.coreMouseService.activeEncoding = 'SGR'
+    terminal.writes.length = 0
+
+    act(() => {
+      input.containerRef.current.dispatchEvent(
+        new WheelEvent('wheel', { deltaY: 40, bubbles: true, cancelable: true }),
+      )
+    })
+
+    expect(terminal.scrollLines).toHaveBeenCalled()
+  })
+
+  it('recovers a dead pane whose program left the mouse on the normal screen', async () => {
+    const input = params()
+    renderHook(() => useXtermSession(input))
+    await waitFor(() => expect(exits.has('pty-0')).toBe(true))
+    input.spawnedAtRef.current = Date.now() - 30_000
+    act(() => exits.get('pty-0')?.({ code: 0, reason: 'exited' }))
+
+    const terminal = paneTerminal(input)
+    terminal.modes.mouseTrackingMode = 'any'
+    terminal._core.coreMouseService.activeEncoding = 'SGR'
+    terminal.writes.length = 0
+
+    act(() => {
+      input.containerRef.current.dispatchEvent(
+        new WheelEvent('wheel', { deltaY: 40, bubbles: true, cancelable: true }),
+      )
+    })
+
+    expect(terminal.writes.join('')).toContain('\x1b[?1049l')
+    await waitFor(() => expect(terminal.scrollLines).toHaveBeenCalled())
+  })
+})
+
+describe('web links marked with OSC 8', () => {
+  it('opens the link menu for the URL when xterm activates the mark', async () => {
+    const input = params()
+    renderHook(() => useXtermSession(input))
+    await waitFor(() => expect(input.setBootPhase).toHaveBeenCalledWith('ready'))
+
+    const url = 'https://github.com/HumbertoCG18/alethe-agents/issues/148'
+    const linkHandler = paneTerminal(input).constructorOptions.linkHandler
+    expect(linkHandler).toBeTruthy()
+    const event = new MouseEvent('click')
+    linkHandler?.activate(event, url)
+
+    expect(input.showLinkActionsMenu).toHaveBeenCalledWith(event, {
+      text: url,
+      target: url,
+      index: 0,
+      displayLength: url.length,
+      kind: 'url',
+    })
+  })
 })

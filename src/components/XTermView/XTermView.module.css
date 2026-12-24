@@ -8,7 +8,6 @@
   position: relative;
 
   background: var(--bg-sunken);
-  padding: 4px 6px 2px 8px;
   overflow: hidden;
   contain: size layout paint;
 }
@@ -22,6 +21,8 @@
   width: 100%;
   height: 100%;
   max-width: 100%;
+  /* The fit addon reads the host's height with its padding in, so the padding goes on the xterm. */
+  padding: 4px 6px 2px 8px;
   overflow: hidden;
 }
 

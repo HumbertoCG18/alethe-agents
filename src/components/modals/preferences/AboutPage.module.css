@@ -32,6 +32,7 @@
 
 .creatorCopy {
   display: flex;
+  flex: 1;
   flex-direction: column;
   gap: 2px;
   min-width: 0;
@@ -155,6 +156,12 @@
   composes: row from './settingsLayout.module.css';
 
   font-size: 12px;
+}
+
+.releaseRow,
+.infoRow {
+  border: 0;
+  border-radius: 0;
 }
 
 .infoRow + .infoRow {

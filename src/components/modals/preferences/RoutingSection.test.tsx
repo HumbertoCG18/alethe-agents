@@ -1,4 +1,4 @@
-import { fireEvent, render, screen } from '@testing-library/react'
+import { fireEvent, render, screen, within } from '@testing-library/react'
 import { beforeEach, describe, expect, it } from 'vitest'
 
 import {
@@ -126,6 +126,20 @@ describe('RoutingSection', () => {
       target: { value: '5' },
     })
     expect(orchestration().routing.criticalThreshold).toBe(65)
+  })
+
+  it('names each rule and gate, since their controls repeat', () => {
+    const gate = { agent: 'claude', window: 'short', below: 50 } as const
+    setup([reviewer], { rules: [rule(), rule({ id: 'rule-2', gates: [gate, gate] })] })
+    render(<RoutingSection />)
+    openAdvanced()
+
+    const second = within(screen.getByRole('group', { name: '2. reviewer' }))
+    fireEvent.click(
+      within(second.getByRole('group', { name: 'Kinds' })).getByRole('button', { name: 'Code' }),
+    )
+    expect(orchestration().routing.rules.map((entry) => entry.kinds)).toEqual([[], ['code']])
+    expect(second.getByRole('group', { name: 'Quota gates 2' })).toBeTruthy()
   })
 
   it('identifies roles and quota gates with inline provider logos', () => {

@@ -3,7 +3,6 @@ import { create } from 'zustand'
 /** The Todo plugin's view. The sidebar falls back when it is not installed. */
 const TODOS_VIEW_ID = 'todos'
 
-import type { KnownPlaybookSet } from '../lib/orchestrator/playbookSets'
 import { basename } from '../lib/platform/paths'
 import type { UpdateInfo } from '../lib/platform/updater'
 import {
@@ -17,6 +16,7 @@ import type {
   CodexUsage,
   KimiUsage,
   MemoryStats,
+  OpenCodeUsage,
   OpenRouterUsage,
   RuntimeSnapshot,
 } from '../lib/tauri'
@@ -57,6 +57,7 @@ type ModalKind =
   | 'handoff'
   | 'mcpManager'
   | 'mcpIntro'
+  | 'crashResume'
   /** Open on purpose: plugins contribute their own modals at runtime. */
   | (string & {})
   | null
@@ -105,9 +106,8 @@ type UiState = {
   codexUsage: CodexUsage | null
   antigravityUsage: AntigravityUsage | null
   kimiUsage: KimiUsage | null
+  opencodeUsage: OpenCodeUsage | null
   openrouterUsage: OpenRouterUsage | null
-  /** The playbook set in force; null until first read. Written only by `usePlaybooksSync`. */
-  playbookSet: KnownPlaybookSet
 
   focusedTerminalId: string | null
   /**
@@ -176,8 +176,8 @@ type UiState = {
   setCodexUsage: (value: CodexUsage | null) => void
   setAntigravityUsage: (value: AntigravityUsage | null) => void
   setKimiUsage: (value: KimiUsage | null) => void
+  setOpenCodeUsage: (value: OpenCodeUsage | null) => void
   setOpenRouterUsage: (value: OpenRouterUsage | null) => void
-  setPlaybookSet: (value: KnownPlaybookSet) => void
   setFocusedTerminal: (id: string | null) => void
   requestPaneFocus: (terminalId: string) => void
   requestPaneFlash: (terminalId: string) => void
@@ -233,8 +233,8 @@ export const useUiStore = create<UiState>((set) => ({
   codexUsage: null,
   antigravityUsage: null,
   kimiUsage: null,
+  opencodeUsage: null,
   openrouterUsage: null,
-  playbookSet: null,
   focusedTerminalId: null,
   keptAlivePaneIds: [],
   mountedPaneIds: [],
@@ -289,8 +289,8 @@ export const useUiStore = create<UiState>((set) => ({
   setCodexUsage: (value) => set({ codexUsage: value }),
   setAntigravityUsage: (value) => set({ antigravityUsage: value }),
   setKimiUsage: (value) => set({ kimiUsage: value }),
+  setOpenCodeUsage: (value) => set({ opencodeUsage: value }),
   setOpenRouterUsage: (value) => set({ openrouterUsage: value }),
-  setPlaybookSet: (value) => set({ playbookSet: value }),
   setFocusedTerminal: (id) => set({ focusedTerminalId: id }),
   requestPaneFocus: (terminalId) => set({ focusRequest: { terminalId, ts: Date.now() } }),
   requestPaneFlash: (terminalId) => set({ focusFlash: { terminalId, ts: Date.now() } }),

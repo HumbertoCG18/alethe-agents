@@ -107,15 +107,6 @@ fn set_window_opacity(_window: tauri::WebviewWindow, _opacity: f64) -> Result<()
 #[cfg(any(debug_assertions, desktop))]
 use tauri::Manager;
 
-/// Must be registered before tauri_plugin_dialog, whose script replaces window.confirm.
-fn native_confirm<R: tauri::Runtime>() -> tauri::plugin::TauriPlugin<R> {
-    let builder = tauri::plugin::Builder::new("native-confirm");
-    // The macOS webview may not show dialogs raised from scripts, so it keeps the plugin's version.
-    #[cfg(not(target_os = "macos"))]
-    let builder = builder.js_init_script(include_str!("system/native_confirm.js"));
-    builder.build()
-}
-
 #[cfg_attr(mobile, tauri::mobile_entry_point)]
 pub fn run() {
     let args: Vec<String> = std::env::args().collect();
@@ -211,7 +202,6 @@ pub fn run() {
         .manage(voice_hud::StateStore::default())
         .manage(voice_hud::ShortcutState::default())
         .manage(voice_hud::HudWindowState::default())
-        .plugin(native_confirm())
         .plugin(tauri_plugin_dialog::init())
         .plugin(tauri_plugin_notification::init())
         .plugin(tauri_plugin_process::init())
@@ -317,6 +307,7 @@ pub fn run() {
             voice_hud::voice_hud_moved,
             voice_hud::voice_shortcut_set,
             orchestrator::orchestrator_mcp_config_path,
+            orchestrator::orchestrate_command_dir,
             orchestrator::orchestrator_jobs,
             orchestrator::orchestrator_set_concurrency,
             orchestrator::orchestrator_apply_settings,
@@ -563,6 +554,7 @@ pub fn run() {
             usage::codex::consume_codex_reset_credit,
             usage::antigravity::get_antigravity_usage,
             usage::kimi::get_kimi_usage,
+            usage::opencode::get_opencode_usage,
             usage::openrouter::get_openrouter_usage,
             usage::openrouter::openrouter_set_management_key,
             usage::openrouter::openrouter_delete_management_key,

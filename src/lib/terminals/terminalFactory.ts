@@ -68,6 +68,7 @@ export function makeDefaultTerminal(args: {
   gsdSyncViewer?: boolean
   ephemeralConflictAgent?: boolean
   ephemeralUtility?: boolean
+  orchestrate?: boolean
 }): Terminal {
   const tabId = nanoid()
   const now = Date.now()
@@ -83,6 +84,7 @@ export function makeDefaultTerminal(args: {
     gsdSyncViewer: args.gsdSyncViewer,
     ephemeralConflictAgent: args.ephemeralConflictAgent,
     ephemeralUtility: args.ephemeralUtility,
+    ...(args.orchestrate ? { orchestrate: true } : {}),
     tabs: [
       {
         id: tabId,
@@ -238,6 +240,7 @@ export function resetTerminalRuntime(terminal: Terminal): Terminal {
       ...tab,
       ptyId: null,
       sessionId: undefined,
+      previousSessionIds: undefined,
       completionUnread: false,
     })),
   }

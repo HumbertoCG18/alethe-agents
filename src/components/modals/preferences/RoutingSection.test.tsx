@@ -1,4 +1,4 @@
-import { fireEvent, render, screen, within } from '@testing-library/react'
+import { fireEvent, render, screen } from '@testing-library/react'
 import { beforeEach, describe, expect, it } from 'vitest'
 
 import {
@@ -9,6 +9,7 @@ import {
   type RoutingSettings,
 } from '../../../lib/types'
 import { useProjectsStore } from '../../../stores/projectsStore'
+import { WorkersSettings } from './orchestration/WorkersSettings'
 import { RoutingSection } from './RoutingSection'
 
 const reviewer: OrchestrationRole = {
@@ -56,7 +57,7 @@ describe('RoutingSection', () => {
     setup([{ ...reviewer, name: 'mine' }], { rules: [rule()] })
     render(<RoutingSection />)
 
-    fireEvent.click(screen.getByRole('button', { name: /Economy/ }))
+    fireEvent.click(screen.getByRole('radio', { name: 'Economy' }))
 
     const next = orchestration()
     expect(next.routing.preset).toBe('economy')
@@ -112,8 +113,8 @@ describe('RoutingSection', () => {
     expect(orchestration().routing.rules[0].id).toHaveLength(8)
   })
 
-  it('saves the critical threshold within its range', () => {
-    render(<RoutingSection />)
+  it('saves the critical threshold within its range from the limits section', () => {
+    render(<WorkersSettings />)
 
     fireEvent.change(screen.getByRole('spinbutton', { name: /Critical threshold/ }), {
       target: { value: '65' },
@@ -126,20 +127,6 @@ describe('RoutingSection', () => {
       target: { value: '5' },
     })
     expect(orchestration().routing.criticalThreshold).toBe(65)
-  })
-
-  it('names each rule and gate, since their controls repeat', () => {
-    const gate = { agent: 'claude', window: 'short', below: 50 } as const
-    setup([reviewer], { rules: [rule(), rule({ id: 'rule-2', gates: [gate, gate] })] })
-    render(<RoutingSection />)
-    openAdvanced()
-
-    const second = within(screen.getByRole('group', { name: '2. reviewer' }))
-    fireEvent.click(
-      within(second.getByRole('group', { name: 'Kinds' })).getByRole('button', { name: 'Code' }),
-    )
-    expect(orchestration().routing.rules.map((entry) => entry.kinds)).toEqual([[], ['code']])
-    expect(second.getByRole('group', { name: 'Quota gates 2' })).toBeTruthy()
   })
 
   it('identifies roles and quota gates with inline provider logos', () => {

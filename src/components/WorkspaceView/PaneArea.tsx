@@ -1,6 +1,6 @@
 import { useDroppable } from '@dnd-kit/core'
 import { Ungroup } from 'lucide-react'
-import { type RefObject, Suspense, useLayoutEffect, useRef, useState } from 'react'
+import { memo, type RefObject, Suspense, useLayoutEffect, useRef, useState } from 'react'
 import { Panel, Separator } from 'react-resizable-panels'
 
 import { useEmphasisMotion, useEmphasizedPaneId } from '../../hooks/useFocusEmphasis'
@@ -24,7 +24,8 @@ import type { GridLayout, LayoutMode, PaneGroup, Terminal } from '../../lib/type
 import { useProjectsStore } from '../../stores/projectsStore'
 import { useUiStore } from '../../stores/uiStore'
 import { GridCellHandles } from '../GridCellHandles'
-import { registerCorePanes, TERMINAL_PANE_ID } from './corePanes'
+import { PluginBoundary } from '../PluginBoundary'
+import { CORE_PANE_OWNER, registerCorePanes, TERMINAL_PANE_ID } from './corePanes'
 import styles from './PaneArea.module.css'
 import { PersistentPanelGroup as Group } from './PersistentPanelGroup'
 import { useWorkspaceSurface } from './workspaceSurface'
@@ -40,7 +41,8 @@ function focusPane(projectId: string, terminalId: string) {
   if (ui.activeTerminal?.terminalId !== terminalId) ui.setActiveTerminal(projectId, terminalId)
 }
 
-function Pane(props: {
+// Hidden tabs stay mounted, so a switch must not render the panes it does not change
+const Pane = memo(function Pane(props: {
   projectId: string
   terminal: Terminal
   paneDragEnabled?: boolean
@@ -54,7 +56,7 @@ function Pane(props: {
       <PaneContent {...props} />
     </div>
   )
-}
+})
 
 function PaneContent({
   projectId,
@@ -83,9 +85,18 @@ function PaneContent({
   }
 
   const Component = contribution.component
-  const pane = (
+  const owner = paneContributions.ownerOf(kind)
+  const content = (
     <Component projectId={projectId} terminal={terminal} paneDragEnabled={paneDragEnabled} />
   )
+  const pane =
+    owner === CORE_PANE_OWNER ? (
+      content
+    ) : (
+      <PluginBoundary pluginId={owner} surface={`pane:${kind}`}>
+        {content}
+      </PluginBoundary>
+    )
   return contribution.fallback ? <Suspense fallback={contribution.fallback}>{pane}</Suspense> : pane
 }
 

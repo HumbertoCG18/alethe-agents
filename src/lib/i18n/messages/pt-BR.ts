@@ -47,6 +47,8 @@ export const ptBR: Record<MessageKey, string> = {
   'common.skip': 'Pular',
   'common.close': 'Fechar',
   'common.cancel': 'Cancelar',
+  'common.confirm': 'Confirmar',
+  'common.ok': 'OK',
   'common.save': 'Salvar',
   'common.create': 'Criar',
   'common.remove': 'Remover',
@@ -244,7 +246,11 @@ export const ptBR: Record<MessageKey, string> = {
   'backup.embeddedImages': 'Imagens linkadas salvas dentro do backup: {count}.',
   'backup.linksKept':
     'Imagens linkadas que não puderam ser baixadas e continuam como link: {count}.',
+  'backup.agentSessions':
+    'Conversas de agentes dentro do backup: {count}. Elas podem conter conteúdo de arquivos, saída de comandos e chaves coladas, então compartilhe este arquivo com cuidado.',
   'menu.backupFilter': 'Alethe backup',
+  'menu.confirmIncludeAgentSessions':
+    'Incluir também as conversas do Claude Code e do Codex que suas abas retomam? Elas deixam as abas continuarem os chats em outro computador, mas podem conter conteúdo de arquivos, saída de comandos e chaves ou tokens colados. OK inclui; Cancelar exporta sem elas.',
   'menu.confirmReset':
     'Apagar TODO o estado do app (projetos, scrollback, configs)? Não dá pra desfazer.',
   'menu.confirmFactoryReset':
@@ -659,6 +665,8 @@ export const ptBR: Record<MessageKey, string> = {
   'prefs.settingsLabel': 'Configurações',
   'prefs.searchPlaceholder': 'Buscar configurações',
   'prefs.clearSearch': 'Limpar busca',
+  'prefs.maximizeWindow': 'Maximizar janela',
+  'prefs.restoreWindowSize': 'Restaurar tamanho da janela',
   'prefs.noSearchResults': 'Nenhuma configuração encontrada.',
   'prefs.editProfile': 'Editar perfil',
   'prefs.profile': 'Perfil',
@@ -889,7 +897,13 @@ export const ptBR: Record<MessageKey, string> = {
   'prefs.resourcePolicySmartHint':
     'Runtimes visíveis, focados, recém-abertos ou trabalhando são sempre protegidos. Agentes estacionados retomam pela sessão salva.',
   'prefs.resourcePolicyManualHint':
-    'O Alethe apenas mede o consumo. Ele nunca fecha abas, estaciona runtimes nem pausa novos processos automaticamente.',
+    'O Alethe apenas mede o consumo. Ele nunca fecha abas, estaciona runtimes nem pausa novos processos automaticamente, a menos que você ligue Suspender agentes ociosos abaixo.',
+  'prefs.idleAgentSuspend': 'Suspender agentes ociosos',
+  'prefs.idleAgentSuspendHint':
+    'Encerra abas do Claude Code e do Codex que ficaram um tempo sem imprimir nada e não estão na tela, para liberar a memória delas (muitas vezes 300–600 MB cada). Suspender encerra toda a árvore de processos do agente, então servidores de desenvolvimento ou shells em segundo plano que ele iniciou também param. Retomar continua a mesma conversa. Shells, agentes trabalhando, agentes esperando uma permissão e planners com workers rodando ou bloqueados nunca são afetados. Com a memória baixa, vale o limite de 5 minutos.',
+  'prefs.idleAgentSuspendAfter': 'Sem saída por (minutos)',
+  'prefs.idleAgentSuspendDecrease': 'Suspender antes',
+  'prefs.idleAgentSuspendIncrease': 'Suspender depois',
   'prefs.spawnConcurrency': 'Spawns em paralelo',
   'prefs.spawnConcurrencyDesc':
     'Quantos terminais sobem de uma vez. Diminua se abrir grupos grandes travar o app; aumente pra subir mais rápido.',
@@ -906,19 +920,20 @@ export const ptBR: Record<MessageKey, string> = {
   'prefs.gsdSyncModelsAdd': 'Adicionar modelo',
 
   /* ---- PreferencesModal — aba Multi-Agent & Telemetry ---- */
-  'prefs.categoryMultiagent': 'Multiagente e Telemetria',
-  'prefs.categoryMultiagentDesc': 'Métricas em tempo real, rastros de eventos e logs estruturados.',
+  'prefs.categoryMultiagent': 'Telemetria',
+  'prefs.categoryMultiagentDesc': 'Fila de tarefas, métricas, rastros de eventos e auditoria.',
   'prefs.categoryOrchestration': 'Orquestração',
-  'prefs.categoryOrchestrationDesc': 'Papéis e limites dos workers delegados.',
+  'prefs.categoryOrchestrationDesc':
+    'Estratégia, agentes, limites, roteamento e atalhos do trabalho delegado.',
   'prefs.categoryPlaybooks': 'Playbooks',
-  'prefs.categoryPlaybooksDesc':
-    'Como cada playbook de orquestração flui, quais modelos ele usa e quando troca.',
+  'prefs.categoryPlaybooksDesc': 'Avançado: edite cada estratégia como um fluxo passo a passo.',
   'prefs.strategyDiagramOpenPlaybooks': 'Ver cada playbook como fluxograma',
   'prefs.orchestrationSkill': 'Estratégia',
   'prefs.orchestrationSkillDesc':
     'Como um planner divide o trabalho por padrão. O seu prompt sempre manda.',
-  'prefs.orchestrationWorkers': 'Workers',
-  'prefs.orchestrationWorkersDesc': 'Quantos rodam ao mesmo tempo e onde aparecem.',
+  'prefs.orchestrationWorkers': 'Workers e limites',
+  'prefs.orchestrationWorkersDesc':
+    'Quantos rodam ao mesmo tempo, por quanto tempo e o que fazer quando a cota acaba.',
   'prefs.orchestrationAdvanced': 'Avançado',
   'prefs.orchestrationSkillBackendHint':
     'Automático usa o MCP da Alethe e cai para o runner local.',
@@ -936,6 +951,72 @@ export const ptBR: Record<MessageKey, string> = {
   'prefs.orchestrationSkillStrategy.research': 'Pesquisa',
   'prefs.orchestrationSkillStrategy.parallel': 'Paralela',
   'prefs.orchestrationSkillStrategy.rescue': 'Resgate',
+  'prefs.orchestrationSkillStrategyDesc.auto': 'Escolhe a menor estratégia que resolve cada plano.',
+  'prefs.orchestrationSkillStrategyDesc.economy': 'Um worker, o mínimo de cota.',
+  'prefs.orchestrationSkillStrategyDesc.balanced':
+    'Até 4 workers, 2 por vez. O padrão do dia a dia.',
+  'prefs.orchestrationSkillStrategyDesc.quality': 'Escreve, revisa e corrige, um depois do outro.',
+  'prefs.orchestrationSkillStrategyDesc.research':
+    'Até 8 workers só de leitura comparando evidências.',
+  'prefs.orchestrationSkillStrategyDesc.parallel': 'Até 8 escritores, cada um na sua worktree.',
+  'prefs.orchestrationSkillStrategyDesc.rescue': 'Retoma uma sessão interrompida ou que falhou.',
+  'prefs.orchestrationTab.strategy': 'Estratégias',
+  'prefs.orchestrationTab.workers': 'Limites',
+  'prefs.orchestrationTab.routing': 'Roteamento',
+  'prefs.orchestrationTab.shortcuts': 'Atalhos',
+  'prefs.orchestrationTab.preview': 'Prévia',
+  'prefs.orchestrationPreviewTitle': 'Com a estratégia {strategy}',
+  'prefs.orchestrationPreviewDesc':
+    'Somente leitura. O que o planner faz quando você pede algo sem dizer como, com o que está nas outras abas.',
+  'prefs.orchestrationPreviewChange': 'Trocar estratégia',
+  'prefs.orchestrationPreviewLimits': 'Limites',
+  'prefs.orchestrationPreviewRouting': 'Preset de roteamento',
+  'prefs.orchestrationPreviewNoLimit': 'Sem limite',
+  'prefs.orchestrationTab.agents': 'Agentes',
+  'prefs.orchestrationAgents': 'Agentes',
+  'prefs.orchestrationAgentsDesc':
+    'Um tipo de agente para cada situação. O planner lê o “quando usar” para escolher, e o worker recebe as instruções. Qual IA e modelo rodam cada tarefa, o planner decide pelo contexto.',
+  'prefs.agentPlanner': 'Planner',
+  'prefs.agentPlannerSummary': 'Quem divide o trabalho',
+  'prefs.agentPlannerInstructions': 'Como o planner deve pensar',
+  'prefs.agentPlannerPlaceholder': 'Ex.: diga o plano em uma linha antes de delegar.',
+  'prefs.agentPlannerHint':
+    'Todo planner recebe isto depois das instruções da Alethe: como dividir, quando delegar, o que vem primeiro.',
+  'prefs.agentGeneral': 'Geral',
+  'prefs.agentGeneralSummary': 'Todo worker recebe',
+  'prefs.agentGeneralHint': 'Todo worker recebe isto antes da tarefa, seja qual for o tipo.',
+  'prefs.agentsWorkerTypes': 'Tipos de worker',
+  'prefs.agentEdit': 'Editar {name}',
+  'prefs.agentName': 'Nome',
+  'prefs.agentNameFor': 'Nome de {name}',
+  'prefs.agentWhen': 'Quando usar',
+  'prefs.agentWhenFor': 'Quando usar {name}',
+  'prefs.agentWhenPlaceholder': 'Ex.: telas, componentes e estilo.',
+  'prefs.agentWhenHint': 'Uma linha. O planner lê isso para decidir quando chamar este agente.',
+  'prefs.agentNoWhen': 'Sem “quando usar”',
+  'prefs.agentInstructions': 'Instruções',
+  'prefs.agentInstructionsFor': 'Instruções de {name}',
+  'prefs.agentInstructionsHint': 'O worker recebe isto antes da tarefa, junto com o Geral.',
+  'prefs.agentNew': 'Novo agente',
+  'prefs.agentNewName': 'Novo agente',
+  'prefs.agentRemove': 'Remover',
+  'prefs.agentRestore': 'Restaurar padrão',
+  'prefs.orchestrationProfiles': 'Perfis de execução',
+  'prefs.orchestrationProfilesHint':
+    'Opcional. Fixa qual IA, modelo e esforço rodam um tipo de tarefa; as regras de roteamento acima apontam para eles. Sem eles, o planner decide.',
+  'prefs.orchestrationPreviewAgents': 'Agentes que o planner pode chamar',
+  'prefs.orchestrationStrategyPlaybooksHint':
+    'Um playbook roda cada leva de workers com uma destas estratégias, e o planner escolhe o playbook pela situação.',
+  'prefs.orchestrationPreviewPlaybooks': 'Playbooks que o planner pode seguir',
+  'prefs.orchestrationPreviewPlaybooksHint':
+    'Nesta ordem: o primeiro cuja situação se encaixa. Cada leva de workers dentro dele roda com a estratégia mostrada.',
+  'prefs.orchestrationPreviewPlaybookOpen': 'Abrir {name} em Playbooks',
+  'prefs.orchestrationPreviewLeadOnly': 'só o planner',
+  'prefs.orchestrationPreviewPlaybooksLoading': 'Lendo os playbooks…',
+  'prefs.orchestrationPreviewPlaybooksFailed': 'Não deu para ler os playbooks.',
+  'prefs.orchestrationPreviewPlaybooksEmpty': 'Nenhum playbook está na ordem de escolha.',
+  'prefs.orchestrationPreviewNoPlannerInstructions': 'Só as instruções da Alethe',
+  'prefs.orchestrationPreviewEditIn': 'Editar {setting} em {tab}',
   'prefs.orchestrationSkillConserve': 'Poupar quota de',
   'prefs.orchestrationSkillSwitch': 'Quando um plano pedir esse provider',
   'prefs.orchestrationSkillSwitch.ask': 'Perguntar antes',
@@ -966,6 +1047,12 @@ export const ptBR: Record<MessageKey, string> = {
   'prefs.orchestrationWorkersOnScreen': 'Mostrar workers na tela',
   'prefs.orchestrationWorkersOnScreenHint':
     'Cada worker abre como um painel ao lado do seu planner.',
+  'prefs.orchestrationStart': 'Antes de usar workers',
+  'prefs.orchestrationStartHint':
+    'O que o agente faz quando dá para dividir uma tarefa entre workers. Vale para as sessões abertas a partir de agora.',
+  'prefs.orchestrationStart.ask': 'Perguntar antes',
+  'prefs.orchestrationStart.auto': 'Começar sem perguntar',
+  'prefs.orchestrationStart.manual': 'Só quando eu pedir',
   'prefs.orchestrationConcurrency': 'Workers ao mesmo tempo',
   'prefs.orchestrationConcurrencyDecrease': 'Menos workers ao mesmo tempo',
   'prefs.orchestrationConcurrencyIncrease': 'Mais workers ao mesmo tempo',
@@ -977,11 +1064,8 @@ export const ptBR: Record<MessageKey, string> = {
   'prefs.orchestrationWorkerPlugins': 'Plugins do Codex desligados nos workers',
   'prefs.orchestrationWorkerPluginsHint':
     'Um id de plugin por linha, como ecc@ecc. Seus hooks e servidores MCP continuam ligados.',
-  'prefs.orchestrationRoles': 'Papéis',
-  'prefs.orchestrationRolesDesc':
-    'Presets que um planner chama pelo nome. Ele recebe exatamente o agente, o modelo e os limites definidos aqui.',
   'prefs.orchestrationRolesEmpty':
-    'Nenhum papel ainda. Os planners escolhem modelo e esforço sozinhos.',
+    'Nenhum perfil ainda. Escolha um preset acima para criar, ou adicione um.',
   'prefs.orchestrationAddRole': 'Adicionar papel',
   'prefs.orchestrationRemoveRole': 'Remover {name}',
   'prefs.orchestrationEditRole': 'Editar {name}',
@@ -1121,23 +1205,15 @@ export const ptBR: Record<MessageKey, string> = {
   'prefs.shortcutsEmpty':
     'Você não tem atalhos. Restaure os padrões para trazer os do Alethe de volta.',
   'prefs.shortcutsRestoreDefaults': 'Restaurar padrões',
-  'prefs.workerRules': 'Regras para o trabalho delegado',
-  'prefs.workerRulesDesc':
-    'O que o Alethe diz aos agentes para quem delega trabalho. O conjunto geral vale para toda tarefa; o agente líder escolhe o conjunto que combina com o trabalho. As convenções do próprio repositório sempre prevalecem sobre estas.',
-  'prefs.ruleSetName': 'Nome do conjunto',
-  'prefs.ruleSetText': 'Regras',
-  'prefs.ruleSetSize': '{count} caracteres, enviados a cada tarefa deste conjunto',
   'prefs.ruleSetDuplicate': 'Outro conjunto já usa esse nome.',
   'prefs.ruleSetDuplicateRejected':
     '“{name}” já está em uso, então este conjunto manteve o nome anterior.',
-  'prefs.ruleSetAdd': 'Adicionar conjunto',
-  'prefs.ruleSetNewName': 'Novo conjunto',
   'prefs.ruleSetsEmpty': 'Nenhuma regra é enviada com o trabalho delegado.',
   'prefs.ruleSetsLoading': 'Carregando as regras do Alethe…',
   'prefs.ruleSetsUnavailable':
     'Não foi possível carregar os conjuntos de regras do Alethe, então eles não podem ser editados agora. As regras que os agentes recebem continuam as mesmas.',
   'prefs.ruleSetsRetry': 'Tentar de novo',
-  'prefs.ruleSetsRestoreAll': 'Restaurar os conjuntos do Alethe',
+  'prefs.ruleSetsRestoreAll': 'Restaurar os agentes da Alethe',
   /* ---- plugins ---- */
   'prefs.categoryPlugins': 'Plugins',
   'prefs.categoryPluginsDesc': 'Extensões que adicionam temas, painéis, abas e comandos.',
@@ -1148,16 +1224,10 @@ export const ptBR: Record<MessageKey, string> = {
   'prefs.pluginsVersion': 'v{version}',
   'prefs.pluginsSourceBundled': 'Integrado',
   'prefs.pluginsSourceLocal': 'Local',
-  'prefs.pluginsKindUi': 'Interface',
-  'prefs.pluginsKindTheme': 'Tema',
-  'prefs.pluginsKindAgentType': 'Tipo de agente',
-  'prefs.pluginsKindSkill': 'Skill',
-  'prefs.pluginsKindValidationPipeline': 'Pipeline de validação',
   'prefs.pluginsStatusEnabled': 'Ativado',
   'prefs.pluginsStatusDisabled': 'Desativado',
   'prefs.pluginsToggleLabel': 'Ativar {name}',
   'prefs.pluginsActivationError': 'Falha ao ativar: {error}',
-  'prefs.pluginsCapabilitiesShow': 'O que ele pode fazer ({count})',
   'prefs.pluginsCapabilitiesNone': 'Ele não declara nada além de rodar.',
   'prefs.pluginsCapabilityTheme': 'Adicionar temas',
   'prefs.pluginsCapabilityPane': 'Adicionar painéis de workspace',
@@ -1191,13 +1261,12 @@ export const ptBR: Record<MessageKey, string> = {
     'Plugins publicados por seus autores. Cada item é fixado a um checksum, então o que instala é o que foi revisado.',
   'prefs.pluginsCatalogRefresh': 'Atualizar',
   'prefs.pluginsCatalogStale': 'Mostrando a última lista salva neste computador',
-  'prefs.pluginsCatalogLoading': 'Carregando a lista de plugins…',
-  'prefs.pluginsCatalogEmpty': 'Nenhum plugin listado ainda.',
 
   // Plugin marketplace — its own window, because browsing and configuring are different tasks.
   'prefs.pluginsMarketplaceDesc': 'Navegue, busque e instale plugins numa janela só para isso.',
   'prefs.pluginsMarketplaceOpen': 'Abrir o marketplace',
   'market.title': 'Plugins',
+  'market.allFilters': 'Todos os filtros',
   'market.search': 'Buscar plugins',
   'market.browse': 'Marketplace',
   'market.installed': 'Instalados',
@@ -1241,7 +1310,6 @@ export const ptBR: Record<MessageKey, string> = {
   'market.installDoneBody':
     'Ele fica desabilitado até você habilitar e aceitar o que ele pode fazer.',
   'market.installFailed': 'Não foi possível instalar esse plugin.',
-  'prefs.pluginsCatalogError': 'Não foi possível carregar a lista de plugins.',
   'prefs.pluginsCatalogInstalled': 'Instalado',
   'prefs.pluginsCatalogBy': 'Por {author}',
   'prefs.pluginsCatalogGet': 'Obter plugin',
@@ -1257,8 +1325,6 @@ export const ptBR: Record<MessageKey, string> = {
   'prefs.pluginsCatalogPinned': 'Fixado a um checksum',
   'prefs.pluginsCatalogSource': 'Ver o código',
   'prefs.pluginsCatalogOpenError': 'Não foi possível abrir esse link.',
-  'prefs.pluginsCatalogHint':
-    'Um plugin listado é código de terceiro e roda com o mesmo alcance do app. Estar listado não é auditoria — leia o código antes de ligar.',
   'prefs.pluginsUninstall': 'Desinstalar',
   'prefs.pluginsUninstallTitle': 'Desinstalar {name}?',
   'prefs.pluginsUninstallBody':
@@ -1274,7 +1340,6 @@ export const ptBR: Record<MessageKey, string> = {
   'prefs.pluginsInstallTitle': 'Instalar de uma pasta',
   'prefs.pluginsInstallDesc':
     'Coloque a pasta do plugin no diretório de plugins e registre ele colando o manifesto.',
-  'prefs.pluginsFolderLabel': 'Pasta de plugins',
   'prefs.pluginsRescan': 'Reler pasta',
   'prefs.pluginsOpenFolder': 'Abrir pasta de plugins',
   'prefs.pluginsOpenFolderError': 'Não foi possível abrir a pasta de plugins.',
@@ -1493,42 +1558,23 @@ export const ptBR: Record<MessageKey, string> = {
   'pomodoro.settingsLongBreakMinutes': 'Pausa longa (minutos)',
   'pomodoro.titlebarOpen': 'Abrir Pomodoro',
   'pluginsTab.filterStatus': 'Status',
-  'pluginsTab.filterSource': 'Origem',
-  'pluginsTab.sort': 'Ordenar por',
-  'pluginsTab.status.all': 'Todos os plugins',
-  'pluginsTab.status.installed': 'Instalados',
-  'pluginsTab.status.available': 'Não instalados',
+  'pluginsTab.status.all': 'Todos',
   'pluginsTab.status.enabled': 'Ativos',
   'pluginsTab.status.disabled': 'Desativados',
-  'pluginsTab.status.updates': 'Com atualização',
-  'pluginsTab.source.all': 'Todas as origens',
-  'pluginsTab.source.bundled': 'Incluídos na Alethe',
-  'pluginsTab.source.local': 'Instalados localmente',
-  'pluginsTab.source.catalog': 'Apenas no catálogo',
-  'pluginsTab.sort.relevance': 'Mais relevantes',
-  'pluginsTab.sort.name': 'Nome (A–Z)',
-  'pluginsTab.sort.installed': 'Instalados primeiro',
-  'pluginsTab.sort.updates': 'Atualizações primeiro',
-  'pluginsTab.results': '{count} de {total} plugins',
-  'pluginsTab.clearFilters': 'Limpar filtros',
+  'pluginsTab.status.updates': 'Atualizações',
   'pluginPane.actionFailed': 'Não foi possível alterar o status do plugin',
   'pluginPane.removing': 'Desinstalando…',
   'pluginPane.bundledHint':
     'Este plugin faz parte da Alethe. Você pode desativá-lo, mas não desinstalá-lo.',
   'pluginsTab.searchShort': 'Buscar plugins',
-  'pluginsTab.explore': 'Explorar',
   'pluginsTab.exploreEmpty': 'Todos os plugins do catálogo já estão instalados.',
-  'pluginsTab.installedEmpty': 'Nenhum plugin instalado ainda. Encontre alguns em Explorar.',
+  'pluginsTab.installedEmpty': 'Nenhum plugin instalado ainda. Encontre alguns no Marketplace.',
   'pluginsTab.title': 'Plugins',
   'pluginsTab.searchPlaceholder': 'Pesquisar nome, autor, descrição ou permissões',
   'pluginsTab.refresh': 'Atualizar a lista de plugins',
   'pluginsTab.loading': 'Carregando plugins…',
   'pluginsTab.empty': 'Nenhum plugin corresponde a essa busca.',
   'pluginsTab.installed': 'Instalado',
-  'pluginsTab.available': 'No catálogo',
-  'pluginsTab.updateBadge': 'Atualizar',
-  'pluginsTab.offBadge': 'Off',
-  'pluginsTab.noProject': 'Abra um projeto primeiro para ver o perfil de um plugin.',
   'pluginPane.missing': 'Este plugin não está instalado nem listado no catálogo.',
   'pluginPane.notInstalled': 'Não instalado',
   'pluginPane.enable': 'Habilitar',
@@ -1557,7 +1603,6 @@ export const ptBR: Record<MessageKey, string> = {
   'rightSidebar.markdownTabs': 'Arquivos Markdown abertos',
   'rightSidebar.closeMarkdownTab': 'Fechar aba Markdown',
   'rightSidebar.dropMarkdown': 'Solte arquivos Markdown para abri-los aqui',
-  'whatsNew.button': 'Novidades',
   'whatsNew.title': 'Novidades da v{version}',
   'whatsNew.subtitle': 'A Alethe está ficando cada vez melhor.',
   'whatsNew.body': 'Estas são as melhorias mais recentes do app.',
@@ -1566,6 +1611,28 @@ export const ptBR: Record<MessageKey, string> = {
   'whatsNew.close': 'Entendi',
   'whatsNew.update': 'Ver atualização',
   'whatsNew.releaseHeading': 'v{version} — {date}',
+  'whatsNew.v1712.note1':
+    'Trocar de projeto e usar chats longos ficou muito mais leve: o Alethe redesenha só o que mudou e salva menos vezes durante uma resposta.',
+  'whatsNew.v1712.note2':
+    'A orquestração agora pode usar OpenCode e Antigravity como workers, junto com Codex e Claude.',
+  'whatsNew.v1712.note3':
+    'O agente pergunta antes de dividir uma tarefa entre workers, e o /orchestrate ou a opção de orquestrar em Nova sessão começa quando você quiser.',
+  'whatsNew.v1712.note4':
+    'Depois de uma queda, a próxima abertura lista os agentes que estavam trabalhando e pode retomar cada um.',
+  'whatsNew.v1712.note5':
+    'Arraste as abas da barra superior para reordenar, dê dois cliques para renomear e use Ctrl+clique nos chats da barra lateral para abrir vários juntos.',
+  'whatsNew.v1712.note6':
+    'O Controle de versão segue o VS Code, encontra repositórios aninhados e agora vem ligado na barra lateral esquerda.',
+  'whatsNew.v1712.note7':
+    'Agentes ociosos podem ser suspensos para liberar memória. Ative em Preferências, na página Terminal.',
+  'whatsNew.v1712.note8':
+    'Correções: o WSL não pede mais para ser instalado de novo, os links dos agentes abrem o menu e os terminais do OpenCode mostram quando estão trabalhando.',
+  'whatsNew.v1711.note1':
+    'O Alethe voltou a perguntar "Tem certeza?" antes de apagar arquivos, projetos ou terminais, descartar mudanças do Git, importar um backup ou apagar seus dados. Nas versões anteriores a pergunta não aparecia e a ação seguia.',
+  'whatsNew.v1711.note2':
+    'Um plugin que falha não apaga mais a janela inteira. O erro aparece no lugar dele, o plugin é desativado e o resto continua funcionando.',
+  'whatsNew.v1711.note3':
+    'Está no Windows com a 1.7.8 ou anterior? Ela não consegue se atualizar sozinha. Instale esta versão à mão uma vez e as próximas se instalam sozinhas.',
   'whatsNew.v1710.note1':
     'A orquestração no chat mostra o logo e o modelo de cada worker, e clicar num worker abre um resumo ali mesmo: tempo, custo, o que está fazendo, arquivos mexidos e o relatório.',
   'whatsNew.v1710.note2':
@@ -1790,6 +1857,9 @@ export const ptBR: Record<MessageKey, string> = {
   'home.quickTerminalTitle': 'alethe@workspace:~',
   'home.quickPath': 'Pasta',
   'home.viewAll': 'Ver todos',
+  'home.whatsNew': 'novidades',
+  'home.whatsNewAll': 'Todas as versões',
+  'home.whatsNewMore': '+{n} nesta versão',
   'home.quickProject': 'Projeto',
   'home.quickPrimary': 'Principal',
   'home.quickMode': 'Modo',
@@ -1959,6 +2029,12 @@ export const ptBR: Record<MessageKey, string> = {
   'openrouter.alert.pace': 'No ritmo desta semana, dura cerca de {days} dias.',
   'widget.usageUnavailable': 'uso indisponível',
   'widget.kimiUsageHint': 'Faça login com kimi login e atualize para ver suas quotas ao vivo.',
+  'widget.opencodeUsageHint':
+    'Faça login com opencode auth login, provedor OpenCode, método OpenCode account, e atualize para ver os limites do OpenCode Go.',
+  'widget.opencodeNotSignedIn': 'sem login numa conta OpenCode',
+  'widget.opencodeNoGo': 'o workspace OpenCode conectado não tem assinatura do OpenCode Go',
+  'widget.opencodeNotInstalled': 'opencode não está instalado',
+  'widget.opencodeMonthly': 'mês',
   'widget.kimiNotSignedIn': 'sem login no Kimi',
   'widget.kimiMonthlyCode': 'código mensal',
   'widget.kimiMonthlyTotal': 'total mensal',
@@ -2076,9 +2152,18 @@ export const ptBR: Record<MessageKey, string> = {
   'term.openAsChatDesc': 'Converse com Claude ou Codex num painel do grid.',
   'term.openAsTerminalSide': 'abas e divisões',
   'term.openAsTerminalDesc': 'Abas e divisões, um agente por painel.',
-  'term.openAsOrchestration': 'Orquestração',
-  'term.openAsOrchestrationSide': 'planner e canvas de agentes',
-  'term.openAsOrchestrationDesc': 'Um planner comandando vários agentes.',
+  'term.orchestrate': 'Orquestrar',
+  'term.orchestrateDesc': 'Deixa este agente repassar trabalho para workers rodando em paralelo.',
+  'term.orchestrateYes': 'Sim',
+  'term.orchestrateNo': 'Não',
+  'term.orchestrationStyle': 'Estilo',
+  'term.orchestrationMinimal': 'Minimalista',
+  'term.orchestrationMinimalSide': 'workers dentro da sessão',
+  'term.orchestrationMinimalDesc': 'Os workers aparecem na própria conversa, sem painel a mais.',
+  'term.orchestrationBoard': 'Com painel',
+  'term.orchestrationBoardSide': 'planner ao lado do canvas de agentes',
+  'term.orchestrationBoardDesc':
+    'Abre um canvas de agentes ao lado do planner para acompanhar cada worker.',
   'term.agentLabel': 'Agente',
   'term.plannerLabel': 'Planner',
   'term.plannerSide': 'comanda os agentes',
@@ -2298,6 +2383,8 @@ export const ptBR: Record<MessageKey, string> = {
   'mod.noSessionsMatchFilter': 'Nenhuma sessão bate com esse filtro.',
   'mod.sessionFallback': 'Sessão {id}',
   'mod.msgsCount': '{count} msgs',
+  'mod.tabSessionCurrent': 'Este terminal',
+  'mod.tabSessionPrevious': 'Antes neste terminal',
   'mod.resumeHereTooltip': 'Mata o PTY atual e respawna esta sessão neste pane',
   'mod.resumeHere': 'Continuar aqui',
   'ui.titlebar.menu': 'Menu',
@@ -2306,12 +2393,13 @@ export const ptBR: Record<MessageKey, string> = {
   'ui.titlebar.closeRightSidebar': 'Fechar sidebar direita',
   'ui.titlebar.openRightSidebar': 'Abrir sidebar direita',
   'ui.titlebar.recentTabs': 'Tabs recentes',
-  'ui.titlebar.back': 'Voltar',
-  'ui.titlebar.forward': 'Avançar',
   'ui.titlebar.removeFromTopbar': 'Remover da topbar',
   'ui.titlebar.removeNameFromTopbar': 'Remover {name} da topbar',
   'ui.titlebar.pinTab': 'Fixar tab',
+  'ui.titlebar.renameTab': 'Renomear tab',
   'ui.titlebar.unpinTab': 'Desafixar tab',
+  'ui.titlebar.moveTabLeft': 'Mover para a esquerda',
+  'ui.titlebar.moveTabRight': 'Mover para a direita',
   'ui.titlebar.pinnedTab': 'Fixada',
   'ui.titlebar.openMemoryAnalytics': 'Abrir analytics de memória',
   'ui.titlebar.stallPill': 'Travou {seconds} s',
@@ -2325,9 +2413,6 @@ export const ptBR: Record<MessageKey, string> = {
   'ui.titlebar.codexUsageTooltip': 'Codex: {primary}% na janela atual · {secondary}% semanal',
   'ui.titlebar.antigravityUsageTooltip': 'Antigravity: {conversations} conversas ativas',
   'ui.titlebar.openUsageDetails': 'Abrir detalhes de uso de IA',
-  'ui.titlebar.openNotifications': 'Abrir notificações',
-  'ui.titlebar.notificationsTitle': 'Notificações',
-  'ui.titlebar.clearNotifications': 'Limpar',
   'usageModal.title': 'Detalhes de uso de IA',
   'usageModal.description':
     'Limites atuais, janelas de reset e status da conta dos seus agentes de código conectados.',
@@ -2349,6 +2434,7 @@ export const ptBR: Record<MessageKey, string> = {
   'ui.titlebar.itemCodex': 'Uso do Codex',
   'ui.titlebar.itemAntigravity': 'Status do Antigravity',
   'ui.titlebar.itemKimi': 'Uso do Kimi',
+  'ui.titlebar.itemOpenCode': 'Uso do OpenCode',
   'ui.titlebar.itemOpenRouter': 'Saldo do OpenRouter',
   'ui.titlebar.itemSync': 'Sincronização na nuvem',
   'ui.titlebar.itemProfile': 'Perfil local',
@@ -2436,6 +2522,7 @@ export const ptBR: Record<MessageKey, string> = {
   'ui.terminal.processEnded': 'Processo encerrado',
   'ui.terminal.restart': 'Reiniciar',
   'ui.terminal.resume': 'Retomar',
+  'ui.terminal.parked': 'Suspenso para liberar memória. Retomar continua a mesma conversa.',
   'ui.terminal.resuming': 'Retomando…',
   'ui.terminal.resumeFailed': 'Falha ao retomar o terminal',
   'ui.terminal.noTab': 'Nenhuma tab',
@@ -2649,6 +2736,9 @@ export const ptBR: Record<MessageKey, string> = {
   'ui.sidebar.confirmDeleteGroupCascade':
     'Apagar grupo "{name}" e os {count} projeto(s) dentro? Não dá pra desfazer.',
   'ui.sidebar.rename': 'Renomear',
+  'ui.sidebar.openPickedTogether': 'Abrir os {count} chats juntos numa nova tab',
+  'ui.sidebar.addPickedToCurrent': 'Adicionar os {count} chats à tela atual',
+  'ui.sidebar.clearPicked': 'Limpar seleção',
   'ui.sidebar.hideFromSplit': 'Fechar split e parar PTY',
   'ui.sidebar.showInSplit': 'Mostrar no split',
   'ui.sidebar.minimizeTerminal': 'Minimizar (continua rodando em segundo plano)',
@@ -3084,6 +3174,24 @@ export const ptBR: Record<MessageKey, string> = {
   'crash.uncleanBody': 'Última leitura antes de cair: {total} MB · {procs} processos · {time}',
   'crash.uncleanBodyWithOrphans':
     'Última leitura antes de cair: {total} MB · {procs} processos · {time}. Limpamos {orphans} processo(s) órfão(s) que ficaram rodando.',
+  'crash.resumeAgentsTitle': 'Retomar agentes interrompidos',
+  'crash.resumeStatusFailed': 'Falhou',
+  'crash.resumeStatusSent': 'Avisado',
+  'crash.resumeStatusSending': 'Enviando',
+  'crash.resumeStatusQueued': 'Na fila',
+  'crash.resumeAgentsRunning': 'Retomando agentes: {done} de {total} concluídos.',
+  'crash.resumeAgentsIntro':
+    'O Alethe fechou enquanto estes agentes trabalhavam. Retomar envia a mensagem abaixo para cada um, um de cada vez: o Alethe abre o agente, espera a conversa carregar e envia. Leva alguns segundos por agente.',
+  'crash.resumeAgentsActionOne': 'Retomar {count} agente',
+  'crash.resumeAgentsActionOther': 'Retomar {count} agentes',
+  'crash.resumeAgentsDismiss': 'Agora não',
+  'crash.resumeAgentsMessage':
+    'O Alethe fechou de repente enquanto você trabalhava. Continue a tarefa de onde parou.',
+  'crash.resumeAgentsDoneTitle': 'Agentes retomados',
+  'crash.resumeAgentsDoneBodyOne': 'Mensagem de retomada enviada a {sent} agente.',
+  'crash.resumeAgentsDoneBodyOther': 'Mensagem de retomada enviada a {sent} agentes.',
+  'crash.resumeAgentsPartialBody':
+    'Mensagem de retomada enviada a {sent} de {total} agentes. Abra os outros para continuar manualmente.',
   /* ---- voice engine ---- */
   'voiceEngine.downloadingTitle': 'Baixando o motor de voz',
   'voiceEngine.downloadingBody':
@@ -3386,6 +3494,8 @@ export const ptBR: Record<MessageKey, string> = {
   /* ---- error boundary + logs ---- */
   'errorBoundary.title': 'Algo quebrou aqui',
   'errorBoundary.body': 'Esta parte da interface deu erro. O resto do app continua funcionando.',
+  'errorBoundary.bodyRoot':
+    'O Alethe deu erro e não conseguiu continuar. Recarregue para abrir de novo.',
   'errorBoundary.retry': 'Tentar de novo',
   'errorBoundary.reload': 'Recarregar',
   'menu.openLogs': 'Abrir logs',
@@ -3994,6 +4104,8 @@ export const ptBR: Record<MessageKey, string> = {
     'O roteamento está ligado mas não há chave configurada — nada é roteado ainda.',
   'router9.portInUse':
     'A porta {port} já está ocupada por outro processo. Pare ele ou escolha outra porta.',
+  'router9.runningExternally':
+    'O 9router está rodando fora do Alethe. O Alethe roteia por ele, mas não consegue pará-lo.',
   'router9.pinnedMismatch':
     'A versão instalada é diferente da que o Alethe fixa. Use Atualizar para ir pra versão fixada.',
   'router9.runningTerminalsHint':
@@ -4218,6 +4330,8 @@ export const ptBR: Record<MessageKey, string> = {
   'playbooks.adapterBuiltIn': 'nativo',
   'playbooks.adapterCustom': 'personalizado',
   'playbooks.factCommand': 'Comando',
+  'playbooks.factPromptFlag': 'Flag de prompt',
+  'playbooks.factDenyArgs': 'Args de negação',
   'playbooks.factReadOnly': 'Trabalho somente leitura',
   'playbooks.readOnlyYes': 'sim',
   'playbooks.readOnlyNo':
@@ -4240,6 +4354,9 @@ export const ptBR: Record<MessageKey, string> = {
   'playbooks.modelsNone':
     'Nenhuma lista de modelos foi registrada; a CLI usa o padrão dela, a menos que você indique um.',
   'playbooks.modelCost': '{model} · {cost}×',
+  'playbooks.costMultiplier': '{cost}×',
+  'playbooks.modelEfforts': 'esforços: {efforts}',
+  'playbooks.modelEffortsNone': 'esforços: nenhum',
   'playbooks.tierModelFor': 'Modelo do tier {tier}',
   'playbooks.tierEffortFor': 'Esforço do tier {tier}',
   'playbooks.kindRoute': 'Rota',
@@ -4489,35 +4606,6 @@ export const ptBR: Record<MessageKey, string> = {
     'Suas alterações têm problemas e ainda não podem ser salvas. Descarte-as, ou cancele para corrigir.',
   'playbooks.leaveSave': 'Salvar e continuar',
   'playbooks.leaveDiscard': 'Descartar alterações',
-  'playbooks.setLabel': 'Conjunto de playbooks',
-  'playbooks.set.alethe': 'Alethe (original)',
-  'playbooks.set.lab': 'Lab',
-  'playbooks.set.custom': 'Minha cópia',
-  'playbooks.setHint.alethe':
-    'Vem com o Alethe e nunca é gravado. A sua primeira edição salva vira a Minha cópia.',
-  'playbooks.setHint.aletheWithCopy':
-    'Vem com o Alethe e nunca é gravado. Para editar, escolha Minha cópia.',
-  'playbooks.setHint.lab':
-    'Vem com o Alethe Dev. Se você editar, ele deixa de receber a versão nova.',
-  'playbooks.setHint.custom': 'O seu arquivo de playbooks.',
-  'playbooks.setLine': 'Conjunto de playbooks: {set}',
-  'playbooks.setUnreadable':
-    'Não foi possível ler o arquivo de playbooks. O que você editar aqui vai para o Alethe (original).',
-  'playbooks.setFailed': 'Não foi possível trocar o conjunto de playbooks',
-  'playbooks.setNotDelivered': 'Conjunto trocado, mas ainda não entregue',
-  'playbooks.setNotDeliveredBody':
-    'Os líderes seguem no conjunto anterior até a releitura, em até 30 segundos: {error}',
-  'playbooks.setKept': 'Uma cópia guardada antes foi mantida',
-  'playbooks.setChanged': 'O arquivo de playbooks mudou fora desta tela.',
-  'playbooks.copyExists':
-    'O Alethe (original) nunca é gravado e a Minha cópia já está guardada. Para editar, escolha Minha cópia.',
-  'playbooks.setMissing': 'Não há cópia sua guardada para trocar.',
-  'playbooks.notText': 'o arquivo não é um texto que o app consiga ler',
-  'playbooks.sourceLab': 'A skill planeja com os playbooks do Lab.',
-  'playbooks.resetLab': 'Restaurar o Lab que vem no app',
-  'playbooks.resetLabConfirm':
-    'Isso substitui o arquivo do Lab pelo que vem no app. O arquivo atual fica guardado ao lado como cópia .bak.',
-  'playbooks.resetLabConfirmButton': 'Substituir pelo Lab do app',
   'playbooks.newPlaybook': 'Novo playbook',
   'playbooks.newPlaybookName': 'Novo playbook',
   'playbooks.newCheck': 'A checagem passa',
@@ -5040,6 +5128,11 @@ export const ptBR: Record<MessageKey, string> = {
   'chatMode.slash.renameHint': '<nome>',
   'chatMode.slash.export': 'Salvar a conversa em Markdown',
   'chatMode.slash.rewind': 'Desfazer sua última mensagem e voltar ela pro campo',
+  'chatMode.slash.orchestrate': 'Dividir uma tarefa entre os agentes que a Alethe pode rodar',
+  'chatMode.slash.orchestrateHint': '<tarefa>',
+  'chatMode.slash.orchestratePrompt':
+    'Orquestre isto com a Alethe: divida entre os agentes disponíveis, acompanhe cada um e me traga um resultado só.',
+  'chatMode.slash.orchestrateThis': 'A tarefa é a que estamos conversando.',
   'chatMode.slash.compact': 'Resumir a conversa para liberar contexto',
   'chatMode.slash.login': 'Entrar no {agent} por um terminal',
   'chatMode.slash.copied': 'Última resposta copiada',
@@ -5060,6 +5153,8 @@ export const ptBR: Record<MessageKey, string> = {
   'chatMode.queue.title': 'Na fila ({count})',
   'chatMode.outline': 'Mensagens desta conversa',
   'chatMode.queue.sendNow': 'Enviar agora',
+  'chatMode.queue.sendNowHint': 'O agente lê agora; o que está rodando continua',
+  'chatMode.queue.sending': 'Enviando…',
   'chatMode.queue.remove': 'Tirar da fila',
   'chatMode.mention.loading': 'Lendo os arquivos do projeto…',
   'chatMode.mention.empty': 'Nenhum arquivo encontrado',
@@ -5187,4 +5282,8 @@ export const ptBR: Record<MessageKey, string> = {
   'chatMode.continueHere': 'Continuar aqui',
   'chatMode.error.notInstalled':
     'O {agent} não foi encontrado. Instale o CLI, faça login e tente de novo.',
+  'plugins.crashedTitle': '{name} foi desativado',
+  'plugins.crashedBody':
+    'Ele falhou ao desenhar a própria tela, então o Alethe o desativou para o resto continuar funcionando. Você pode ativar de novo em Plugins. Erro: {reason}',
+  'pluginsTab.problem': 'Não está funcionando: {reason}',
 }

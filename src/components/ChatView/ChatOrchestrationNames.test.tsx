@@ -49,7 +49,7 @@ it('names the workers of a call whose jobs are not on the board', () => {
     id: 'tool-1',
     input: { tasks: ['first instruction', 'second instruction'], titles: ['drop the veto', ' '] },
   } as unknown as ChatToolBlock
-  render(<OrchestrationStep tool={tool} conv={conv} checks={0} />)
+  render(<OrchestrationStep tool={tool} conversationId={conv.id} checks={0} />)
   expect(screen.getByText('drop the veto')).toBeTruthy()
   expect(screen.getByText('second instruction')).toBeTruthy()
   expect(screen.queryByText('first instruction')).toBeNull()

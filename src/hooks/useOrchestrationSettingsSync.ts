@@ -2,7 +2,6 @@ import { useEffect } from 'react'
 
 import { translate } from '../lib/i18n'
 import { normalizeOrchestrationSettings } from '../lib/orchestrator/orchestrationSettings'
-import { effectiveOrchestration } from '../lib/orchestrator/playbookSets'
 import { orchestratorApplySettings } from '../lib/tauri/orchestrator'
 import { useProjectsStore } from '../stores/projectsStore'
 import { useUiStore } from '../stores/uiStore'
@@ -13,18 +12,12 @@ import { useUiStore } from '../stores/uiStore'
  */
 export function useOrchestrationSettingsSync(): void {
   const hydrated = useProjectsStore((state) => state.hydrated)
-  const orchestration = useProjectsStore((state) => state.preferences.orchestration)
-  const setRoles = useProjectsStore((state) => state.preferences.playbookSetRoles)
-  // Only whether it was read: a set switch is delivered with its playbooks, and applying here too
-  // would rewrite the skill policy on every switch.
-  const setKnown = useUiStore((state) => state.playbookSet !== null)
+  const settings = useProjectsStore((state) => state.preferences.orchestration)
   const pushToast = useUiStore((state) => state.pushToast)
 
   useEffect(() => {
-    // Before the saved file and the set are read these may not be the roles in force.
-    if (!hydrated || !setKnown) return
-    const { playbookSet } = useUiStore.getState()
-    const settings = effectiveOrchestration(orchestration, setRoles, playbookSet)
+    // Before the saved file is read these are only the defaults.
+    if (!hydrated) return
     // A role still being edited into shape is left out rather than handed to planners half-made.
     orchestratorApplySettings(normalizeOrchestrationSettings(settings)).catch((error: unknown) => {
       // Otherwise planners would quietly keep the previous roles, such as a writable one the
@@ -35,5 +28,5 @@ export function useOrchestrationSettingsSync(): void {
         body: translate(locale, 'orchestrator.settingsNotAppliedBody', { error: String(error) }),
       })
     })
-  }, [hydrated, orchestration, setRoles, setKnown, pushToast])
+  }, [hydrated, settings, pushToast])
 }

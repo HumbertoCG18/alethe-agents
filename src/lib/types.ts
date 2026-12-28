@@ -6,7 +6,6 @@ import {
   DEFAULT_ROUTING_SETTINGS,
   type OrchestrationSettings,
   type OrchestratorShortcut,
-  type PlaybookSetRoles,
   type Router9Preferences,
   type RuleSet,
 } from './orchestration.types'
@@ -152,6 +151,8 @@ export type VoiceProviderFlags = Partial<
   Record<CloudVoiceProviderId, { configured: boolean; invalid: boolean }>
 >
 
+export type OrchestrationChoice = 'off' | 'minimal' | 'board'
+
 export type Preferences = {
   voiceProviders: VoiceProviderFlags
   language: Locale
@@ -192,6 +193,8 @@ export type Preferences = {
   sidebarLayout: 'minimal' | 'sessions'
   defaultRuntimeProfile: AgentRuntimeProfile
   lastSessionMode: 'chat' | 'terminal'
+  /** Last orchestration choice in the new-session dialog: none, inline in the session, or a board. */
+  lastOrchestration: OrchestrationChoice
   /**
    * Permission mode of the experimental Agent Canvas and Agent Sandbox workers. A per-machine
    * choice: it is deliberately left out of cloud sync.
@@ -227,12 +230,14 @@ export type Preferences = {
   usageShowCodex: boolean
   usageShowAntigravity: boolean
   usageShowKimi: boolean
+  usageShowOpenCode: boolean
   usageShowOpenRouter: boolean
   /** Optional items shown on the right side of the topbar. */
   topbarShowClaudeUsage: boolean
   topbarShowCodexUsage: boolean
   topbarShowAntigravityUsage: boolean
   topbarShowKimiUsage: boolean
+  topbarShowOpenCodeUsage: boolean
   topbarShowOpenRouterUsage: boolean
   topbarShowSync: boolean
   topbarShowProfile: boolean
@@ -255,11 +260,12 @@ export type Preferences = {
   enabledFeatures: Record<FeatureId, boolean>
   /** Roles and limits for delegated workers, sent to the orchestrator. */
   orchestration: OrchestrationSettings
-  playbookSetRoles: PlaybookSetRoles
   // UI-only, so it stays out of `orchestration`, which is sent to the Rust core as-is.
   workersOnScreen: boolean
   // Gives the focused pane more room in the grid when five or more panes are on screen.
   expandFocusedPane: boolean
+  /** Suspends Claude Code and Codex tabs quiet this long and not on screen; 0 is off. */
+  idleAgentSuspendMinutes: number
   /** Playwright MCP: attach to the shared/pane browser, or launch its own. */
   playwrightBrowserMode: 'shared' | 'dedicated'
   /** Only used when playwrightBrowserMode is 'dedicated'. */
@@ -419,6 +425,7 @@ export const DEFAULT_PREFERENCES: Preferences = {
   sidebarLayout: 'sessions',
   defaultRuntimeProfile: 'lean',
   lastSessionMode: 'terminal',
+  lastOrchestration: 'off',
   experimentalAgentPermissionMode: 'ask',
   handoffScope: 'full',
   lastTerminalCreation: null,
@@ -428,16 +435,25 @@ export const DEFAULT_PREFERENCES: Preferences = {
   spotifyClientId: '',
   spotifyClientSecret: '',
   discordRichPresenceEnabled: false,
-  usageAccess: { claude: false, codex: false, antigravity: false, kimi: false, openrouter: false },
+  usageAccess: {
+    claude: false,
+    codex: false,
+    antigravity: false,
+    kimi: false,
+    opencode: false,
+    openrouter: false,
+  },
   usageShowClaude: true,
   usageShowCodex: true,
   usageShowAntigravity: true,
   usageShowKimi: true,
+  usageShowOpenCode: true,
   usageShowOpenRouter: true,
   topbarShowClaudeUsage: true,
   topbarShowCodexUsage: true,
   topbarShowAntigravityUsage: true,
   topbarShowKimiUsage: false,
+  topbarShowOpenCodeUsage: false,
   topbarShowOpenRouterUsage: true,
   topbarShowSync: true,
   topbarShowProfile: true,
@@ -474,10 +490,12 @@ export const DEFAULT_PREFERENCES: Preferences = {
       conserveProvider: null,
       preferredProvider: null,
     },
+    plannerInstructions: '',
+    start: 'ask',
   },
-  playbookSetRoles: {},
   workersOnScreen: false,
   expandFocusedPane: false,
+  idleAgentSuspendMinutes: 0,
   playwrightBrowserMode: 'shared',
   playwrightDedicatedHeadless: false,
   todoStoragePath: '',

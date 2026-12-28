@@ -10,13 +10,13 @@ import {
   normalizeEnabledFeatures,
 } from '../lib/features'
 import { normalizeOrchestrationSettings } from '../lib/orchestrator/orchestrationSettings'
-import { normalizePlaybookSetRoles } from '../lib/orchestrator/playbookSets'
 import {
   LEGACY_VOICE_PREFERENCE_KEYS,
   recordLegacyGitFlag,
   recordLegacyTodosFlag,
   recordLegacyVoicePreferences,
 } from '../lib/plugins/legacyMigration'
+import { normalizeIdleAgentSuspendMinutes } from '../lib/pty/idleAgentSuspend'
 import { normalizePort, normalizeRemoteUrl, normalizeRouter9Models } from '../lib/router9'
 import {
   DEFAULT_PREFERENCES,
@@ -70,7 +70,7 @@ function normalizeUsageAccess(raw: unknown): Preferences['usageAccess'] {
 }
 
 /** Providers added after the usage consent; a file from before it never ran their meters. */
-const PROVIDERS_AFTER_CONSENT: readonly UsageProviderId[] = ['openrouter']
+const PROVIDERS_AFTER_CONSENT: readonly UsageProviderId[] = ['opencode', 'openrouter']
 
 /**
  * A file saved before the usage consent existed belongs to someone who already had the meters
@@ -131,9 +131,13 @@ export function normalizePreferences(raw: LegacyPreferences | undefined): Prefer
     enabledFeatures: normalizeEnabledFeatures(raw),
     usageAccess: normalizeUsageAccess(raw?.usageAccess),
     orchestration: normalizeOrchestrationSettings(preferences.orchestration),
-    playbookSetRoles: normalizePlaybookSetRoles(preferences.playbookSetRoles),
     workersOnScreen: raw?.workersOnScreen === true,
+    lastOrchestration:
+      raw?.lastOrchestration === 'minimal' || raw?.lastOrchestration === 'board'
+        ? raw.lastOrchestration
+        : 'off',
     expandFocusedPane: raw?.expandFocusedPane === true,
+    idleAgentSuspendMinutes: normalizeIdleAgentSuspendMinutes(raw?.idleAgentSuspendMinutes),
     leftSidebarVisible: raw?.leftSidebarVisible ?? true,
     rightSidebarVisible: raw?.rightSidebarVisible ?? true,
     leftSidebarWidth: Math.min(

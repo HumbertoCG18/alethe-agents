@@ -19,6 +19,8 @@ export type SubTab = {
   completionUnread?: boolean
 
   sessionId?: string
+  /** Conversations this tab held before `sessionId`, newest first. */
+  previousSessionIds?: string[]
   /** Extra args passed to the launcher (e.g. --dangerously-skip-permissions). */
   extraArgs?: string[]
   /** Start a plain Windows shell with administrator privileges. */
@@ -124,6 +126,9 @@ export type Terminal = {
 
   /** The plugin this pane shows the profile of, on a `plugin` pane. */
   pluginId?: string
+
+  /** The person chose to orchestrate when creating this session, so its agent does not ask. */
+  orchestrate?: boolean
 
   workerJobId?: string
   // The chat conversation a `chat` pane shows.
@@ -319,6 +324,12 @@ export type WorkspaceContainer = {
   collapsed: boolean
 }
 
+/** A pane named by its project, as picked in the sidebar. */
+export type WorkspacePaneRef = {
+  projectId: string
+  terminalId: string
+}
+
 export type WorkspaceRecentTab = {
   kind: 'project' | 'group'
   id: string
@@ -342,8 +353,9 @@ export type WorkspaceTab = {
   sourceId?: string
   sourceProjectId?: string
   label: string
+  /** A name the user gave the tab; shown instead of `label`, which follows the tab's contents. */
+  customLabel?: string
   color?: string
-  iconUrl?: string
 
   pinned?: boolean
   snapshot: WorkspaceViewSnapshot

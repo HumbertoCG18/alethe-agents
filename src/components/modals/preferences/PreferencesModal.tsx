@@ -37,12 +37,14 @@ import { IntegrationsPage } from './IntegrationsPage'
 import { OrganizationPage } from './OrganizationPage'
 import type { PlaybooksGuard } from './playbooks/context'
 import type { Category, CategoryId, SearchItem } from './preferences.types'
+import { PreferencesHeaderActions } from './PreferencesHeaderActions'
 import styles from './PreferencesModal.module.css'
 import { buildSearchItems } from './preferencesSearchItems'
 import { Avatar } from './primitives'
 import { RemoteControlPage } from './RemoteControlPage'
 import { TerminalPage } from './TerminalPage'
 import { TutorialsPage } from './TutorialsPage'
+import { usePreferencesWindowSize } from './usePreferencesWindowSize'
 import { useScrollToSettingTarget } from './useSettingTarget'
 import { VoicePage } from './voice/VoicePage'
 
@@ -76,6 +78,7 @@ function OpenPreferencesModal() {
   const closeModal = useUiStore((state) => state.closeModal)
   const openModal = useUiStore((state) => state.openModal_)
   const modalContext = useUiStore((state) => state.modalContext)
+  const windowSize = usePreferencesWindowSize(modalContext?.category)
   const language = useProjectsStore((state) => state.preferences.language)
   const avatarUrl = useProjectsStore((state) => getProfileImageUrl(state.preferences))
   const profileName = useProjectsStore((state) => state.preferences.displayName)
@@ -88,25 +91,17 @@ function OpenPreferencesModal() {
   const [query, setQuery] = useState('')
   const [resultCursor, setResultCursor] = useState(0)
   const [pendingTarget, setPendingTarget] = useState<string | null>(null)
+  const [playbookFocus, setPlaybookFocus] = useState<string | null>(null)
   const contributedSettings = useContributions(settingsContributions)
   const contentRef = useRef<HTMLDivElement>(null)
   const dialogRef = useRef<HTMLDivElement>(null)
   const playbooksGuard = useRef<PlaybooksGuard | null>(null)
-  const [leaving, setLeaving] = useState<{
-    go: () => void
-    canSave: boolean
-    copyBlocked: boolean
-  } | null>(null)
+  const [leaving, setLeaving] = useState<{ go: () => void; canSave: boolean } | null>(null)
   const [leaveSaving, setLeaveSaving] = useState(false)
-  // A dropdown that opened the dialog takes focus back a frame later; this takes it after that.
-  const focusCancel = useCallback((node: HTMLButtonElement | null) => {
-    if (node) window.requestAnimationFrame(() => node.focus())
-  }, [])
 
   const leave = useCallback((go: () => void) => {
     const guard = playbooksGuard.current
-    if (guard?.dirty())
-      setLeaving({ go, canSave: guard.canSave(), copyBlocked: guard.copyBlocked() })
+    if (guard?.dirty()) setLeaving({ go, canSave: guard.canSave() })
     else go()
   }, [])
 
@@ -337,12 +332,18 @@ function OpenPreferencesModal() {
           {page === 'integrations' ? <IntegrationsPage /> : null}
           {page === 'multiagent' ? <MultiagentPage /> : null}
           {page === 'orchestration' ? (
-            <OrchestrationPage onOpenPlaybooks={() => switchCategory('playbooks')} />
+            <OrchestrationPage
+              onOpenPlaybooks={(playbook) => {
+                setPlaybookFocus(playbook ?? null)
+                switchCategory('playbooks')
+              }}
+              settingTarget={pendingTarget}
+            />
           ) : null}
           {page === 'playbooks' ? (
             <PlaybooksPage
               guard={playbooksGuard}
-              leave={leave}
+              initialPlaybook={playbookFocus}
               onOpenOrchestration={() => switchCategory('orchestration')}
             />
           ) : null}
@@ -353,7 +354,17 @@ function OpenPreferencesModal() {
         </Suspense>
       </ErrorBoundary>
     ),
-    [page, avatarUrl, initial, onManageAccounts, enabledCount, switchCategory, leave, t],
+    [
+      page,
+      avatarUrl,
+      initial,
+      onManageAccounts,
+      enabledCount,
+      switchCategory,
+      pendingTarget,
+      playbookFocus,
+      t,
+    ],
   )
 
   return (
@@ -367,7 +378,7 @@ function OpenPreferencesModal() {
         <Dialog.Overlay className={styles.overlay} />
         <Dialog.Content
           ref={dialogRef}
-          className={styles.dialog}
+          className={`${styles.dialog} ${windowSize.expanded ? styles.dialogExpanded : ''}`}
           aria-describedby={undefined}
           onEscapeKeyDown={(event) => {
             if (document.querySelector('[data-alethe-dropdown-menu]')) {
@@ -480,11 +491,7 @@ function OpenPreferencesModal() {
                   <h1>{activeCategory.label}</h1>
                   <p>{activeCategory.description}</p>
                 </div>
-                <Dialog.Close asChild>
-                  <button type="button" className={styles.close} aria-label={t('common.close')}>
-                    <X size={18} />
-                  </button>
-                </Dialog.Close>
+                <PreferencesHeaderActions windowSize={windowSize} />
               </div>
             </header>
 
@@ -508,17 +515,10 @@ function OpenPreferencesModal() {
               >
                 <h2 id="playbooks-leave-title">{t('playbooks.leaveTitle')}</h2>
                 <p id="playbooks-leave-body">
-                  {t(
-                    leaving.canSave
-                      ? 'playbooks.leaveBody'
-                      : leaving.copyBlocked
-                        ? 'playbooks.copyExists'
-                        : 'playbooks.leaveBodyBlocked',
-                  )}
+                  {leaving.canSave ? t('playbooks.leaveBody') : t('playbooks.leaveBodyBlocked')}
                 </p>
                 <div className={styles.leaveActions}>
                   <Button
-                    ref={focusCancel}
                     variant="link"
                     type="button"
                     disabled={leaveSaving}

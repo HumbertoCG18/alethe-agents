@@ -1,6 +1,5 @@
 import type { TFunction } from '../i18n'
 import { readScopedStorage, writeScopedStorage } from '../storageNamespace'
-import type { PlaybookSet } from '../types'
 import {
   blankPlaybook,
   compileDoc,
@@ -35,14 +34,9 @@ import {
 const LAYOUT_KEY = 'playbooks.layout'
 type Layout = Record<string, Record<string, { x: number; y: number }>>
 
-// The original keeps the key from before there were sets.
-const layoutKey = (set: PlaybookSet) => (set === 'alethe' ? LAYOUT_KEY : `${LAYOUT_KEY}.${set}`)
-
-function readLayout(set: PlaybookSet): Layout {
+function readLayout(): Layout {
   try {
-    // A copy older than the sets has its positions under the original's key.
-    const raw =
-      readScopedStorage(layoutKey(set)) ?? (set === 'custom' ? readScopedStorage(LAYOUT_KEY) : null)
+    const raw = readScopedStorage(LAYOUT_KEY)
     const parsed: unknown = raw ? JSON.parse(raw) : {}
     return isMap(parsed) ? (parsed as Layout) : {}
   } catch {
@@ -50,14 +44,14 @@ function readLayout(set: PlaybookSet): Layout {
   }
 }
 
-export function saveLayout(wf: PlaybookWorkflow, set: PlaybookSet = 'alethe') {
+export function saveLayout(wf: PlaybookWorkflow) {
   if (!wf.doc) return
   try {
-    const layout = readLayout(set)
+    const layout = readLayout()
     layout[wf.key] = Object.fromEntries(
       wf.doc.nodes.map((n) => [layoutId(wf, n.id), { x: Math.round(n.x), y: Math.round(n.y) }]),
     )
-    writeScopedStorage(layoutKey(set), JSON.stringify(layout))
+    writeScopedStorage(LAYOUT_KEY, JSON.stringify(layout))
   } catch {
     return
   }
@@ -79,8 +73,8 @@ export function applyDoc(wf: PlaybookWorkflow) {
   if (!compiled.problems.length) wf.pb.phases = compiled.phases
 }
 
-export function attachDocs(s: PlaybooksState, set: PlaybookSet = 'alethe') {
-  const layout = readLayout(set)
+export function attachDocs(s: PlaybooksState) {
+  const layout = readLayout()
   Object.values(s.workflows).forEach((wf) => {
     if (wf.kind !== 'playbook' || wf.doc) return
     wf.doc = docFromPlaybook(s, noText, wf.pb)

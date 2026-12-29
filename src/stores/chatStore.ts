@@ -10,10 +10,10 @@ import {
   orchestratorCodexModels,
 } from '../lib/tauri'
 import type { ChatAgent, ChatConversation } from '../lib/types'
-import { AGENT_KEY, DEFAULT_MODEL, WIDE_KEY } from './chatStore.constants'
+import { AGENT_KEY, DEFAULT_MODEL, MODEL_LIST_MAX_AGE_MS, WIDE_KEY } from './chatStore.constants'
 import { createConversationsSlice } from './chatStore.conversationsSlice'
 import { type ChatSliceCtx, createChatEngine } from './chatStore.engine'
-import { liveOf, readPreference } from './chatStore.helpers'
+import { liveOf, newestOpus, readPreference } from './chatStore.helpers'
 import {
   loadChatStore,
   messagesLoader,
@@ -24,6 +24,7 @@ import {
 import { withConversation } from './chatStore.records'
 import { withFileIndexEntry } from './chatStore.retention'
 import { detach, processes } from './chatStore.runtime'
+import { createSaveSchedule, type SaveUrgency } from './chatStore.saveSchedule'
 import { type ConversationChange, createStreamQueue } from './chatStore.streamQueue'
 import { createTurnsSlice } from './chatStore.turnsSlice'
 import type { ChatSessionImport, ChatState } from './chatStore.types'
@@ -43,18 +44,18 @@ export type {
   QueuedMessage,
 } from './chatStore.types'
 
-const SAVE_DEBOUNCE_MS = 500
-const SAVE_MAX_WAIT_MS = 5000
-
 const filesLoading = new Set<string>()
 const catalogsLoading = new Set<string>()
 const FILE_INDEX_TTL_MS = 30_000
 let saveBlocked = false
-let saveTimer: ReturnType<typeof setTimeout> | null = null
-let saveSince = 0
+let flushSaves: () => Promise<void> = () => Promise.resolve()
 let loading: Promise<void> | null = null
 let codexModelsLoading: Promise<void> | null = null
 let claudeModelsLoading: Promise<void> | null = null
+let codexModelsAt = 0
+let claudeModelsAt = 0
+
+const fresh = (loadedAt: number) => Date.now() - loadedAt < MODEL_LIST_MAX_AGE_MS
 
 const savedAgent: ChatAgent = readPreference(AGENT_KEY) === 'codex' ? 'codex' : 'claude'
 
@@ -67,39 +68,34 @@ export const useChatStore = create<ChatState>((set, get, api) => {
       () => get().queued,
     )
   }
-  const scheduleSave = () => {
-    if (!get().loaded || saveBlocked) return
-    if (saveTimer) {
-      // A long stream keeps pushing the debounce back; let a pending save run after the cap
-      if (Date.now() - saveSince >= SAVE_MAX_WAIT_MS) return
-      clearTimeout(saveTimer)
-    } else {
-      saveSince = Date.now()
-    }
-    saveTimer = setTimeout(() => {
-      saveTimer = null
-      void saveConversations(
-        () => get().conversations,
-        () => get().queued,
-      ).then(() => set((state) => withoutSavedMessages(state) ?? state))
-    }, SAVE_DEBOUNCE_MS)
+  const saves = createSaveSchedule(() =>
+    saveConversations(
+      () => get().conversations,
+      () => get().queued,
+    ).then(() => set((state) => withoutSavedMessages(state) ?? state)),
+  )
+  flushSaves = saves.flush
+  const scheduleSave = (urgency: SaveUrgency = 'soon') => {
+    if (get().loaded && !saveBlocked) saves.schedule(urgency)
   }
   const applyChange = (id: string, change: ConversationChange<ChatConversation, ChatLive>) => {
     if (messagesOnDisk(id))
       return void diskMessages.show(id).then(() => !messagesOnDisk(id) && update(id, change))
     let finished = false
+    let midTurn = false
     set((state) => {
       const conv = state.conversations.find((item) => item.id === id)
       if (!conv) return state
       const before = liveOf(state, id)
       const next = change(conv, before)
       finished = before.busy && !next.live.busy
+      midTurn = before.busy && next.live.busy
       return {
         conversations: withConversation(state.conversations, next.conv),
         live: { ...state.live, [id]: next.live },
       }
     })
-    scheduleSave()
+    scheduleSave(midTurn ? 'midTurn' : 'soon')
     if (finished) {
       if (get().approvals[id]?.length)
         set((state) => ({ approvals: { ...state.approvals, [id]: [] } }))
@@ -134,6 +130,7 @@ export const useChatStore = create<ChatState>((set, get, api) => {
     codexSkills: null,
     fileIndex: {},
     queued: {},
+    steering: {},
     approvals: {},
 
     load: () => {
@@ -219,35 +216,37 @@ export const useChatStore = create<ChatState>((set, get, api) => {
     },
 
     loadClaudeModels: () => {
-      if (get().claudeModels) return Promise.resolve()
+      if (get().claudeModels && fresh(claudeModelsAt)) return Promise.resolve()
       claudeModelsLoading ??= chatClaudeModels()
         .then((models) => {
+          const autoPicked = newestOpus(get().claudeModels)
           set({ claudeModels: models })
           const { draftAgent, draftModel } = get()
-          if (draftAgent === 'claude' && draftModel === DEFAULT_MODEL.claude) {
-            const opus = models.find((model) => model.id.includes('opus'))
-            if (opus) set({ draftModel: opus.id })
-          }
+          const opus = newestOpus(models)
+          const followsNewest = draftModel === DEFAULT_MODEL.claude || draftModel === autoPicked
+          if (draftAgent === 'claude' && followsNewest && opus) set({ draftModel: opus })
         })
         .catch((error) => {
           console.warn('[chat] claude models unavailable', error)
-          set({ claudeModels: [] })
+          if (!get().claudeModels) set({ claudeModels: [] })
         })
         .finally(() => {
+          claudeModelsAt = Date.now()
           claudeModelsLoading = null
         })
       return claudeModelsLoading
     },
 
     loadCodexModels: () => {
-      if (get().codexModels) return Promise.resolve()
+      if (get().codexModels && fresh(codexModelsAt)) return Promise.resolve()
       codexModelsLoading ??= orchestratorCodexModels()
         .then((models) => set({ codexModels: models }))
         .catch((error) => {
           console.warn('[chat] codex models unavailable', error)
-          set({ codexModels: [] })
+          if (!get().codexModels) set({ codexModels: [] })
         })
         .finally(() => {
+          codexModelsAt = Date.now()
           codexModelsLoading = null
         })
       return codexModelsLoading
@@ -257,6 +256,10 @@ export const useChatStore = create<ChatState>((set, get, api) => {
     ...createTurnsSlice(sliceCtx),
   }
 })
+
+export function flushChatStore(): Promise<void> {
+  return flushSaves()
+}
 
 // Opens the session as a new chat pane next to its terminal, never replacing a chat already on screen
 export async function openSessionInChat(session: ChatSessionImport) {

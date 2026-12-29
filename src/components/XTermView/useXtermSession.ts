@@ -159,7 +159,7 @@ export function useXtermSession(params: UseXtermSessionParams): void {
       fontSize: TERMINAL_FONT_SIZE,
       theme: getXtermTheme(terminalTheme),
       minimumContrastRatio: getMinimumContrastRatio(terminalTheme),
-      // xterm takes OSC 8 marks before our link provider, and its default handler calls confirm().
+      // OSC 8 links bypass the link provider; xterm's default confirm()/window.open is a no-op in the webview.
       linkHandler: {
         activate: (event, uri) =>
           showLinkActionsMenu(event, {

@@ -24,9 +24,9 @@
   min-width: 0;
   max-width: 100%;
   padding: 10px 12px;
+  background: var(--bg-sunken);
   border: 1px solid var(--border-soft);
   border-radius: var(--radius-md);
-  background: var(--bg-sunken);
   overflow-wrap: anywhere;
 }
 
@@ -41,7 +41,6 @@
   flex-wrap: wrap;
   gap: 8px;
   align-items: center;
-  justify-content: flex-end;
   min-width: 0;
   max-width: 100%;
 }
@@ -81,4 +80,11 @@
   gap: 4px;
   min-width: 0;
   overflow-wrap: anywhere;
+}
+.copy strong {
+  font-size: 12px;
+}
+.copy span {
+  color: var(--fg-muted);
+  font-size: 10px;
 }

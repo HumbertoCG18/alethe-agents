@@ -43,6 +43,7 @@ import { shortPath } from './format'
 import { useChatPaneAttachments } from './useChatPaneAttachments'
 import { useChatPaneActions, useChatPaneState } from './useChatPaneStore'
 import { useRecentSessions } from './useRecentSessions'
+import { useStableHandlers } from './useStableHandlers'
 import { useUsagePercent } from './useUsagePercent'
 
 const NO_HISTORY: string[] = []
@@ -196,6 +197,19 @@ export function ChatPane({
     void actions.send(pane, prompt.text, prompt.attachments ?? [])
   }
 
+  const threadHandlers = useStableHandlers({
+    onOpenSource: (id: string) => actions.select(id),
+    onRetry: retryLast,
+    onEdit: (text: string) => {
+      actions.focusPane(pane)
+      actions.insertIntoComposer(text)
+    },
+    onRewind: (messageId: string) => void rewindTo(messageId),
+    onSignIn: signIn,
+  })
+  const mediaCwd = conv?.cwd ?? ''
+  const media = useMemo(() => ({ owner: mediaOwner, cwd: mediaCwd }), [mediaOwner, mediaCwd])
+
   const exportMarkdown = async () => {
     if (!conv) return
     const safeTitle =
@@ -300,6 +314,9 @@ export function ChatPane({
     />
   )
 
+  const lastMessage = conv?.messages.at(-1)
+  const shellRunning = lastMessage?.role === 'user' && lastMessage.shell?.status === 'running'
+
   const composer = (
     <ChatComposer
       busy={live.busy}
@@ -330,9 +347,9 @@ export function ChatPane({
       onUnqueue={(queuedId) => {
         if (conv) actions.unqueue(conv.id, queuedId)
       }}
-      onSendQueued={() => {
-        if (conv) actions.sendQueued(conv.id)
-      }}
+      onSendQueued={
+        conv && !shellRunning ? (queuedId) => void actions.sendQueued(conv.id, queuedId) : null
+      }
       insertRequest={state.composerInsert}
       effortMenu={
         levels.length > 0
@@ -353,6 +370,7 @@ export function ChatPane({
         sections: [{ heading: t('chatMode.model.heading'), options: models }],
         value: currentModel,
         onSelect: pickModel,
+        onOpen: () => void (agent === 'claude' ? loadClaudeModels() : loadCodexModels()),
       }}
       permissionMode={conv?.permissionMode ?? state.draftPermissionMode}
       modes={modes}
@@ -444,7 +462,7 @@ export function ChatPane({
   if (!conv) {
     return (
       <div ref={rootRef} className={rootClass} onMouseDown={() => actions.focusPane(pane)}>
-        <ChatMediaContext.Provider value={{ owner: mediaOwner, cwd: '' }}>
+        <ChatMediaContext.Provider value={media}>
           <ChatLightbox owner={mediaOwner} />
           <div className={styles.chatHead}>
             {dragHandle}
@@ -485,7 +503,7 @@ export function ChatPane({
         }
       }}
     >
-      <ChatMediaContext.Provider value={{ owner: mediaOwner, cwd: conv.cwd }}>
+      <ChatMediaContext.Provider value={media}>
         <ChatLightbox owner={mediaOwner} />
         <div className={styles.chatHead}>
           {dragHandle}
@@ -518,19 +536,7 @@ export function ChatPane({
             onClose={() => setFindOpen(false)}
           />
         ) : null}
-        <ChatThread
-          elementRef={threadRef}
-          conv={conv}
-          live={live}
-          onOpenSource={(id) => actions.select(id)}
-          onRetry={retryLast}
-          onEdit={(text) => {
-            actions.focusPane(pane)
-            actions.insertIntoComposer(text)
-          }}
-          onRewind={(messageId) => void rewindTo(messageId)}
-          onSignIn={signIn}
-        />
+        <ChatThread elementRef={threadRef} conv={conv} live={live} {...threadHandlers} />
         <div className={styles.dock}>
           <div className={chatViewStyles.dockCol}>
             {conv.openedInTerminalAt ? (

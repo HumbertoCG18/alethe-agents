@@ -19,8 +19,6 @@ export type PlaybooksEditorContext = {
 export type PlaybooksGuard = {
   dirty: () => boolean
   canSave: () => boolean
-  /** The edit cannot be written because the original is never written over a stored copy. */
-  copyBlocked: () => boolean
   save: () => Promise<boolean>
   escape: () => void
 }

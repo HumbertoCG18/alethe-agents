@@ -71,6 +71,7 @@ export function createXtermSessionStart(
     initialInput,
     sessionId,
     readOnly,
+    resumeParked,
     sessionPersistenceKey,
     ptyIdRef,
     spawnedAtRef,
@@ -142,6 +143,12 @@ export function createXtermSessionStart(
         await attachExistingPty(ptyId)
         return
       }
+      // Idle suspend parked it to free memory: showing it again must not bring the agent back.
+      // Panes parked for other reasons (an archived grid, a profile switch) still wake here.
+      if (existingRuntime?.parked && existingRuntime.parkReason === 'idle' && !resumeParked) {
+        setBootPhase('ready')
+        return
+      }
       const backendHasPty = await ptyExists(ptyId).catch(() => false)
       if (backendHasPty) {
         await attachExistingPty(ptyId)
@@ -183,6 +190,7 @@ export function createXtermSessionStart(
             undefined,
             mcpConfigPaths,
             hooksSettingsPath,
+            claudeExtras?.commandDir,
           )
         : { args: preparedRuntime.args, sessionId: undefined, createdSession: false }
       const launchArgs = [...launch.args, ...router9Args]

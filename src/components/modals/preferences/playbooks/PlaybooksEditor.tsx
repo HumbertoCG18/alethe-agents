@@ -1,4 +1,13 @@
-import { AlertTriangle, Plus, Route } from 'lucide-react'
+import {
+  AlertTriangle,
+  Info,
+  Plus,
+  Route,
+  Save,
+  SlidersHorizontal,
+  Square,
+  Undo2,
+} from 'lucide-react'
 import { type MutableRefObject, useEffect, useRef, useState } from 'react'
 
 import { isLightTheme, useAppliedTheme } from '../../../../lib/appearance/themes'
@@ -32,7 +41,6 @@ import { writeScopedStorage } from '../../../../lib/storageNamespace'
 import { getClaudeUsage, type SkillPlaybooks } from '../../../../lib/tauri'
 import { getCachedCodexUsage } from '../../../../lib/usage/codexUsageCache'
 import { useProjectsStore } from '../../../../stores/projectsStore'
-import { useActiveOrchestration } from '../orchestration/useOrchestrationSettings'
 import { PlaybooksContext, type PlaybooksGuard } from './context'
 import { EditorScenarioBar } from './EditorScenarioBar'
 import { FlowCanvas } from './FlowCanvas'
@@ -74,7 +82,7 @@ export function PlaybooksEditor({
   const appliedTheme = useAppliedTheme(uiTheme)
   const claudeAccess = useProjectsStore((state) => state.preferences.usageAccess.claude)
   const codexAccess = useProjectsStore((state) => state.preferences.usageAccess.codex)
-  const orchestration = useActiveOrchestration()
+  const orchestration = useProjectsStore((state) => state.preferences.orchestration)
   const [s] = useState(initial)
   const synced = useRef<typeof orchestration | null>(null)
   if (synced.current !== orchestration) {
@@ -202,8 +210,7 @@ export function PlaybooksEditor({
     setInfo(false)
   }
 
-  const saveOptions = { s, file, t, onSaved, bump, guard, escape }
-  const { saving, save, copyBlocked, copyReason, fileNote } = usePlaybooksSave(saveOptions)
+  const { saving, save } = usePlaybooksSave({ s, t, onSaved, bump, guard, escape })
 
   const workflowButton = (w: Workflow) => {
     const Icon = WORKFLOW_ICONS[w.key] ?? Route
@@ -313,6 +320,7 @@ export function PlaybooksEditor({
                 setSelectedId(null)
               }}
             >
+              <Info size={12} />
               {t('playbooks.details')}
             </button>
           )}
@@ -327,6 +335,7 @@ export function PlaybooksEditor({
               aria-checked={simple}
               onClick={() => setSimple(true)}
             >
+              <Square size={11} />
               {t('playbooks.mode.simple')}
             </button>
             <button
@@ -335,6 +344,7 @@ export function PlaybooksEditor({
               aria-checked={!simple}
               onClick={() => setSimple(false)}
             >
+              <SlidersHorizontal size={11} />
               {t('playbooks.mode.advanced')}
             </button>
           </div>
@@ -450,7 +460,7 @@ export function PlaybooksEditor({
                   </button>
                 </div>
                 <p className={styles.fileNote} title={file.path}>
-                  {fileNote}
+                  {file.custom ? t('playbooks.sourceCustom') : t('playbooks.sourceBundled')}
                 </p>
               </>
             )}
@@ -458,10 +468,11 @@ export function PlaybooksEditor({
               <button
                 type="button"
                 className={`${playbooksStyles.button} ${playbooksStyles.primary}`}
-                disabled={!edited || saving || blocked || copyBlocked}
-                title={copyReason ?? (blocked ? t('playbooks.saveBlocked') : undefined)}
+                disabled={!edited || saving || blocked}
+                title={blocked ? t('playbooks.saveBlocked') : undefined}
                 onClick={() => void save()}
               >
+                <Save size={12} />
                 {saving ? t('playbooks.saving') : t('playbooks.save')}
               </button>
               <button
@@ -470,6 +481,7 @@ export function PlaybooksEditor({
                 disabled={!edited || saving}
                 onClick={onDiscard}
               >
+                <Undo2 size={12} />
                 {t('playbooks.discard')}
               </button>
             </div>
